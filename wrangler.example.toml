@@ -1,0 +1,11 @@
+# File cấu hình mẫu Cloudflare Pages + D1 cho MyvT
+# Hướng dẫn: Copy file này thành "wrangler.toml" và điền database_id thật của bạn (wrangler.toml được .gitignore bảo vệ)
+
+name = "myvt"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "myvt-db"
+database_id = "THAY-BANG-DATABASE-ID-CUA-BAN"
