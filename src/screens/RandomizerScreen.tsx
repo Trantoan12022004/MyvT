@@ -35,8 +35,8 @@ interface RandomizerScreenProps {
 
 const SOUND_PREF_KEY = 'myvt_door_sound_v1';
 const RADIUS_PRESETS: Array<number | null> = [1, 2, 3, 5, 10, null];
-// Nhịp giảm tốc cho vòng quay món (~2.5 giây khớp giai điệu Doraemon)
-const SPIN_STEP_DELAYS_MS = [75, 80, 88, 98, 110, 125, 145, 170, 200, 235, 280, 340, 420];
+// Nhịp giảm tốc chậm rãi & đều (~3.6 giây quay + 0.9s mở cửa = ~4.5s khớp trọn 2 câu nhạc Doraemon)
+const SPIN_STEP_DELAYS_MS = [140, 155, 175, 200, 230, 270, 320, 380, 460, 560, 680];
 
 const PRICE_TIERS: Array<{ id: PriceTier; label: string }> = [
   { id: 'all', label: STRINGS.random.priceAll },
@@ -45,7 +45,7 @@ const PRICE_TIERS: Array<{ id: PriceTier; label: string }> = [
   { id: 'premium', label: STRINGS.random.pricePremium },
 ];
 
-type DoorStage = 'idle' | 'opening' | 'revealed';
+type DoorStage = 'idle' | 'opening' | 'spinning' | 'revealed';
 
 // 03 · Màn hình Random Món / Quán theo bán kính (Cánh cửa thần kỳ + Hiệu ứng mở cửa 3D + Quay món + Nhạc Doraemon)
 export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
@@ -127,7 +127,8 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
     [spots, userCoords, radiusKm, mode, statusFilter, selectedCategories, priceTier, avoidRecent]
   );
 
-  // Chạy trọn bộ hoạt cảnh: mở cánh cửa 3D -> phát nhạc Doraemon -> quay món giảm tốc -> chốt kết quả
+  // Chạy trọn bộ hoạt cảnh mô phỏng Doraemon rút bảo bối (~6 giây):
+  // Mở cánh cửa 3D chậm rãi -> Nhạc Doraemon 2 câu -> Quay món giảm tốc -> "Tèn ten tén tèn!" chốt bảo bối
   const runDoorAnimation = () => {
     if (candidates.length === 0 || doorStage !== 'idle') return;
     const finalPick = pickRandomCandidate(candidates);
@@ -144,21 +145,29 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
       playDoraemonDoorMelody();
     }
 
-    // Mở cánh cửa 3D sau 90ms để tạo lực đẩy mượt
+    // Nhịp 1: Từ từ mở cánh cửa 3D trong 1.4 giây
     timersRef.current.push(
       window.setTimeout(() => {
         setIsDoorLeafOpen(true);
-      }, 90)
+      }, 120)
     );
 
-    // Vòng quay lướt qua các món/quán rồi giảm tốc dần về đúng finalPick
-    let elapsed = 200;
+    // Chuyển trạng thái sang vòng quay khi cửa đã hé mở tỏa sáng
+    timersRef.current.push(
+      window.setTimeout(() => {
+        setDoorStage('spinning');
+      }, 850)
+    );
+
+    // Nhịp 2: Vòng quay chậm rãi, rõ ràng từng món và giảm tốc dần về đúng finalPick
+    let elapsed = 900;
     SPIN_STEP_DELAYS_MS.forEach((delay, idx) => {
       elapsed += delay;
       const isLast = idx === SPIN_STEP_DELAYS_MS.length - 1;
 
       const timerId = window.setTimeout(() => {
         if (isLast) {
+          // Nhịp 3: Chốt bảo bối + hào quang + hợp âm "Tèn ten tén tèn!!"
           setSpinCandidate(finalPick);
           setSpinTickKey((k) => k + 1);
           setDoorStage('revealed');
@@ -169,7 +178,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
             setDoorStage('idle');
             setIsDoorLeafOpen(false);
             setPickedResult(finalPick);
-          }, 720);
+          }, 1450);
           timersRef.current.push(finishTimer);
         } else {
           const nextItem = candidates[Math.floor(Math.random() * candidates.length)];
@@ -471,38 +480,56 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
         </div>
       </BaseScreenLayout>
 
-      {/* Hoạt cảnh toàn màn hình: Mở Cánh cửa thần kỳ 3D + Quay các món ăn + Nhạc Doraemon */}
+      {/* Hoạt cảnh toàn màn hình: Mô phỏng Doraemon mở Cánh cửa 3D & rút bảo bối */}
       {doorStage !== 'idle' && spinCandidate && (
-        <div className="fixed inset-0 z-50 bg-doraemon-ink/75 backdrop-blur-sm flex items-center justify-center p-5">
+        <div className="fixed inset-0 z-50 bg-doraemon-ink/80 backdrop-blur-md flex items-center justify-center p-5">
           <div className="w-full max-w-[340px] flex flex-col items-center space-y-4">
-            {/* Tiêu đề hoạt cảnh */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-doraemon-yellow text-doraemon-ink text-xs font-black shadow-lg">
+            {/* Tiêu đề hoạt cảnh đổi theo từng nhịp */}
+            <div
+              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-black shadow-lg transition-colors ${
+                doorStage === 'revealed'
+                  ? 'bg-doraemon-pink text-white scale-105'
+                  : 'bg-doraemon-yellow text-doraemon-ink'
+              }`}
+            >
               <Sparkles className="w-4 h-4 animate-spin" />
               <span>
-                {doorStage === 'revealed'
-                  ? STRINGS.random.doorRevealedTitle
-                  : STRINGS.random.doorSpinningTitle}
+                {doorStage === 'opening'
+                  ? STRINGS.random.doorOpeningTitle
+                  : doorStage === 'spinning'
+                  ? STRINGS.random.doorSpinningTitle
+                  : STRINGS.random.doorRevealedTitle}
               </span>
             </div>
 
             {/* Khung Cánh cửa thần kỳ 3D */}
-            <div className="door-scene relative w-[250px] h-[330px] rounded-t-[28px] rounded-b-2xl bg-gradient-to-b from-[#FF85B3] to-[#FF5C93] p-3 shadow-2xl border-4 border-white">
-              {/* Không gian ánh sáng vàng ấm bên trong cửa chứa vòng quay món ăn */}
-              <div className="relative w-full h-full rounded-t-[20px] rounded-b-xl bg-gradient-to-b from-[#FFF9C4] via-[#FFFDF7] to-[#E6F5FE] overflow-hidden flex flex-col items-center justify-center p-3 text-center">
-                {/* Các ngôi sao lấp lánh */}
+            <div className="door-scene relative w-[262px] h-[348px] rounded-t-[30px] rounded-b-2xl bg-gradient-to-b from-[#FF85B3] to-[#FF5C93] p-3 shadow-2xl border-4 border-white">
+              {/* Không gian ánh sáng hào quang bảo bối bên trong cửa */}
+              <div className="relative w-full h-full rounded-t-[22px] rounded-b-xl bg-gradient-to-b from-[#FFF9C4] via-[#FFFDF7] to-[#E6F5FE] overflow-hidden flex flex-col items-center justify-center p-3 text-center">
+                {/* Vòng tia sáng sunburst xoay tròn kiểu anime Doraemon rút bảo bối */}
+                <div
+                  className={`gadget-sunburst absolute -inset-24 pointer-events-none transition-opacity duration-700 ${
+                    doorStage === 'revealed' ? 'opacity-100' : 'opacity-65'
+                  }`}
+                />
+
+                {/* Các ngôi sao lấp lánh xung quanh */}
                 <Sparkles className="w-5 h-5 text-doraemon-yellow absolute top-3 left-3 animate-sparkle" />
                 <Sparkles className="w-4 h-4 text-doraemon-pink absolute top-5 right-4 animate-sparkle" />
                 <Sparkles className="w-5 h-5 text-doraemon-blue absolute bottom-4 right-3 animate-sparkle" />
+                <Sparkles className="w-4 h-4 text-doraemon-dorayaki absolute bottom-6 left-4 animate-sparkle" />
 
-                {/* Thẻ món/quán đang quay (Slot Reel) */}
+                {/* Thẻ món/quán đang quay chậm rãi -> phóng nổi khi chốt bảo bối */}
                 <div
                   key={spinTickKey}
-                  className="animate-slot-pop w-full flex flex-col items-center space-y-2.5"
+                  className={`relative z-10 w-full flex flex-col items-center space-y-2.5 ${
+                    doorStage === 'revealed' ? 'animate-gadget-reveal' : 'animate-slot-pop'
+                  }`}
                 >
                   <div
-                    className={`w-32 h-32 rounded-3xl overflow-hidden border-4 shadow-lg bg-white transition-transform ${
+                    className={`w-36 h-36 rounded-3xl overflow-hidden border-4 shadow-xl bg-white transition-all ${
                       doorStage === 'revealed'
-                        ? 'border-doraemon-yellow scale-105'
+                        ? 'border-doraemon-yellow ring-4 ring-doraemon-pink/40'
                         : 'border-white'
                     }`}
                   >
@@ -513,7 +540,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
                     />
                   </div>
 
-                  <div className="space-y-0.5 px-1 w-full">
+                  <div className="space-y-0.5 px-1.5 w-full bg-white/80 backdrop-blur-[2px] rounded-2xl py-2 shadow-sm">
                     {spinCandidate.dish && (
                       <p className="text-xs font-black text-doraemon-pink-dark truncate">
                         {spinCandidate.dish.name}
@@ -531,11 +558,11 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
                 </div>
               </div>
 
-              {/* Cánh cửa hồng 3D có tay nắm chuông vàng mở xoay sang trái */}
+              {/* Cánh cửa hồng 3D mở chậm 1.4 giây sang trái */}
               <div
                 className={`door-leaf ${
                   isDoorLeafOpen ? 'door-leaf-open' : ''
-                } absolute inset-3 rounded-t-[20px] rounded-b-xl bg-gradient-to-br from-[#FF7AA8] to-[#FF5590] border-2 border-[#E04379] shadow-xl flex flex-col justify-between p-4 pointer-events-none`}
+                } absolute inset-3 rounded-t-[22px] rounded-b-xl bg-gradient-to-br from-[#FF7AA8] to-[#FF5590] border-2 border-[#E04379] shadow-xl flex flex-col justify-between p-4 pointer-events-none`}
               >
                 <div className="flex-1 rounded-xl border-2 border-white/35 mb-3" />
                 <div className="flex-1 rounded-xl border-2 border-white/35" />
@@ -544,11 +571,24 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               </div>
             </div>
 
-            <img
-              src={DORAEMON_ASSETS.mascot}
-              alt={STRINGS.app.name}
-              className="w-16 h-16 object-contain drop-shadow-lg"
-            />
+            {/* Doraemon nhún nhảy hào hứng kèm túi thần kỳ */}
+            <div className="flex items-center gap-3">
+              <img
+                src={DORAEMON_ASSETS.pocket4d}
+                alt={STRINGS.tabs.home}
+                className="w-11 h-11 object-contain drop-shadow-md animate-sparkle"
+              />
+              <img
+                src={DORAEMON_ASSETS.mascot}
+                alt={STRINGS.app.name}
+                className="w-20 h-20 object-contain drop-shadow-xl animate-doraemon-bounce"
+              />
+              <img
+                src={DORAEMON_ASSETS.goldenBell}
+                alt={STRINGS.random.radiusLabel}
+                className="w-10 h-10 object-contain drop-shadow-md animate-sparkle"
+              />
+            </div>
           </div>
         </div>
       )}
