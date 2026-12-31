@@ -20,6 +20,7 @@ interface Pocket4DRandomModalProps {
   onToggleSound: () => void;
   onClose: () => void;
   onOpenDetail: (spot: Spot) => void;
+  onOpenFilter?: () => void;
 }
 
 // 4 nhịp chuẩn phim Doraemon & Storyboard Figma (28:253 -> 28:286 -> 28:331 -> 24:216)
@@ -35,6 +36,7 @@ export const Pocket4DRandomModal: React.FC<Pocket4DRandomModalProps> = ({
   onToggleSound,
   onClose,
   onOpenDetail,
+  onOpenFilter,
 }) => {
   const timersRef = useRef<number[]>([]);
   const soundRef = useRef(soundEnabled);
@@ -465,13 +467,27 @@ export const Pocket4DRandomModal: React.FC<Pocket4DRandomModalProps> = ({
                 👀 {STRINGS.pocketAnim.openDetailBtn}
               </button>
 
-              <button
-                type="button"
-                onClick={startSequence}
-                className="w-full py-3 px-4 rounded-2xl bg-[#F3FAFF] border border-[#D2E8F8] text-[#0072B5] text-xs font-black active:scale-[0.98] transition-transform"
-              >
-                🎲 {STRINGS.pocketAnim.spinAgainBtn}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={startSequence}
+                  className="flex-1 py-3 px-3 rounded-2xl bg-[#F3FAFF] border border-[#D2E8F8] text-[#0072B5] text-xs font-black active:scale-[0.98] transition-transform"
+                >
+                  🎲 {STRINGS.pocketAnim.spinAgainBtn}
+                </button>
+                {onOpenFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFilter();
+                    }}
+                    className="py-3 px-3.5 rounded-2xl bg-[#FFFDF7] border border-[#D2E8F8] text-[#1A2B49] text-xs font-black active:scale-[0.98] transition-transform shrink-0"
+                  >
+                    🎛️ {STRINGS.pocketAnim.changeFilterBtn}
+                  </button>
+                )}
+              </div>
             </div>
 
             <button

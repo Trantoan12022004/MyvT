@@ -6,6 +6,7 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Volume2,
   VolumeX,
@@ -13,6 +14,14 @@ import {
 } from 'lucide-react';
 import { BaseButton, BaseCard, BaseChip, BaseScreenLayout } from '@/base';
 import { Pocket4DRandomModal } from '@/components/Pocket4DRandomModal';
+import {
+  DEFAULT_POCKET_FILTER,
+  detectMealPreset,
+  MEAL_PRESET_CATEGORIES,
+  MealPresetKey,
+  PocketFilterModal,
+  PocketFilterState,
+} from '@/components/PocketFilterModal';
 import { SpotCard } from '@/components/SpotCard';
 import { useSession } from '@/context/SessionContext';
 import { useSpots } from '@/context/SpotsContext';
@@ -63,6 +72,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [hidePushBanner, setHidePushBanner] = useState(false);
 
   const [isPocketModalOpen, setIsPocketModalOpen] = useState(false);
+  const [isPocketFilterOpen, setIsPocketFilterOpen] = useState(false);
+  const [pocketFilter, setPocketFilter] = useState<PocketFilterState>(DEFAULT_POCKET_FILTER);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SOUND_PREF_KEY) !== 'off';
@@ -129,28 +140,54 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [foodSpots]
   );
 
-  // Ứng viên để Rút Túi 4D (ưu tiên nhóm đang lọc; nếu rỗng thì dùng toàn bộ quán ăn)
+  // Ứng viên để Rút Túi 4D lọc chính xác theo bán kính, loại bữa (món chính/tráng miệng/ăn vặt/đồ uống), trạng thái & giá
   const pocketCandidates = useMemo(() => {
-    const filtered = filterRandomCandidates(foodSpots, {
-      center: userCoords,
-      radiusKm: null,
-      mode: 'dish',
-      status: 'all',
-      categories: selectedCategory === 'all' ? [] : [selectedCategory],
-      priceTier: 'all',
-      avoidRecentDays: 0,
-    });
-    if (filtered.length > 0) return filtered;
     return filterRandomCandidates(foodSpots, {
       center: userCoords,
-      radiusKm: null,
-      mode: 'spot',
-      status: 'all',
-      categories: [],
-      priceTier: 'all',
-      avoidRecentDays: 0,
+      radiusKm: pocketFilter.radiusKm,
+      mode: pocketFilter.mode,
+      status: pocketFilter.status,
+      categories: pocketFilter.categories,
+      priceTier: pocketFilter.priceTier,
+      avoidRecentDays: pocketFilter.avoidRecent ? 7 : 0,
     });
-  }, [foodSpots, userCoords, selectedCategory]);
+  }, [foodSpots, userCoords, pocketFilter]);
+
+  const activeMealPreset = useMemo(
+    () => detectMealPreset(pocketFilter.categories),
+    [pocketFilter.categories]
+  );
+
+  const applyQuickMealPreset = (preset: Exclude<MealPresetKey, 'custom'>) => {
+    setPocketFilter((prev) => ({
+      ...prev,
+      categories: [...MEAL_PRESET_CATEGORIES[preset]],
+    }));
+  };
+
+  const activeFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (pocketFilter.radiusKm !== null) {
+      parts.push(`≤ ${pocketFilter.radiusKm} ${STRINGS.random.radiusKmSuffix}`);
+    } else {
+      parts.push(STRINGS.pocketFilter.radiusAllLabel);
+    }
+    if (pocketFilter.priceTier !== 'all') {
+      parts.push(
+        pocketFilter.priceTier === 'budget'
+          ? STRINGS.random.priceBudget
+          : pocketFilter.priceTier === 'mid'
+          ? STRINGS.random.priceMid
+          : STRINGS.random.pricePremium
+      );
+    }
+    if (pocketFilter.status !== 'all') {
+      parts.push(
+        pocketFilter.status === 'visited' ? STRINGS.badges.visited : STRINGS.badges.wishlist
+      );
+    }
+    return parts.join(' • ');
+  }, [pocketFilter]);
 
   // Lọc & sắp xếp danh sách quán ăn 0ms
   const filteredSpots = useMemo(() => {
@@ -306,6 +343,47 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </button>
             </div>
 
+            {/* Hàng chip chọn nhanh loại bữa (Món chính / Tráng miệng & Ăn vặt / Đồ uống) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  ['all', STRINGS.pocketFilter.mealAll],
+                  ['main', `🍜 ${STRINGS.pocketFilter.mealMain}`],
+                  ['snack', `🍧 ${STRINGS.pocketFilter.mealDessertSnack}`],
+                  ['drink', `🧋 ${STRINGS.pocketFilter.mealDrink}`],
+                ] as Array<[Exclude<MealPresetKey, 'custom'>, string]>
+              ).map(([presetKey, label]) => {
+                const isActive = activeMealPreset === presetKey;
+                return (
+                  <button
+                    key={presetKey}
+                    type="button"
+                    onClick={() => applyQuickMealPreset(presetKey)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-extrabold shrink-0 transition-all ${
+                      isActive ? 'bg-white text-[#0072B5] shadow-sm' : 'bg-white/20 text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Thanh tóm tắt bán kính + nút mở Bộ lọc chi tiết */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#FEF08A] truncate">
+                📍 {activeFilterSummary}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsPocketFilterOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-extrabold shrink-0 active:scale-95"
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>{STRINGS.pocketFilter.filterBtn}</span>
+              </button>
+            </div>
+
             {pocketCandidates.length > 0 ? (
               <button
                 type="button"
@@ -314,8 +392,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               >
                 <Sparkles className="w-4 h-4" />
                 <span>
-                  {STRINGS.home.pocketHeroBtn} ({foodSpots.length} {STRINGS.app.spotCountSuffix})
+                  {STRINGS.home.pocketHeroBtn} ({pocketCandidates.length}{' '}
+                  {pocketFilter.mode === 'dish'
+                    ? STRINGS.home.dishCountLabel
+                    : STRINGS.app.spotCountSuffix}
+                  )
                 </span>
+              </button>
+            ) : foodSpots.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setIsPocketFilterOpen(true)}
+                className="w-full py-2.5 px-4 rounded-2xl bg-white/20 text-[#FEF08A] text-xs font-extrabold"
+              >
+                {STRINGS.pocketFilter.zeroMatchHint}
               </button>
             ) : (
               <p className="text-[11px] font-bold text-[#FEF08A] text-center">
@@ -481,6 +571,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </BaseScreenLayout>
 
+      {/* Bottom Sheet Bộ lọc bán kính, loại bữa & giá trước khi rút Túi 4D */}
+      <PocketFilterModal
+        open={isPocketFilterOpen}
+        filter={pocketFilter}
+        matchCount={pocketCandidates.length}
+        gpsStatus={gpsStatus}
+        locationLabel={locationLabel}
+        onChange={setPocketFilter}
+        onLocate={onLocate}
+        onReset={() => setPocketFilter(DEFAULT_POCKET_FILTER)}
+        onStartSpin={() => setIsPocketModalOpen(true)}
+        onClose={() => setIsPocketFilterOpen(false)}
+      />
+
       {/* Hoạt cảnh Anime Rút Bảo Bối Túi 4D (chuẩn Figma 24:216) */}
       <Pocket4DRandomModal
         open={isPocketModalOpen}
@@ -489,6 +593,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onToggleSound={toggleSound}
         onClose={() => setIsPocketModalOpen(false)}
         onOpenDetail={onSelectSpot}
+        onOpenFilter={() => setIsPocketFilterOpen(true)}
       />
     </>
   );
