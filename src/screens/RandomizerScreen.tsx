@@ -1,11 +1,19 @@
-import React, { useMemo, useState } from 'react';
-import { Crosshair, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Crosshair, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { BaseButton, BaseCard, BaseChip, BaseScreenLayout } from '@/base';
 import { useSpots } from '@/context/SpotsContext';
 import { GpsStatus } from '@/hooks/useGeolocation';
+import { resolveSpotImage } from '@/services/imageFallback';
 import { FoodCategory, Spot, SpotStatus } from '@/types/models';
 import {
+  playDoraemonDoorMelody,
+  playGadgetRevealFanfare,
+  playSlotTick,
+  stopAllDoraemonAudio,
+} from '@/utils/doraemonAudio';
+import {
   filterRandomCandidates,
+  formatDistanceKm,
   GeoPoint,
   pickRandomCandidate,
   PriceTier,
@@ -25,7 +33,10 @@ interface RandomizerScreenProps {
   onOpenDetail: (spot: Spot) => void;
 }
 
+const SOUND_PREF_KEY = 'myvt_door_sound_v1';
 const RADIUS_PRESETS: Array<number | null> = [1, 2, 3, 5, 10, null];
+// Nhịp giảm tốc cho vòng quay món (~2.5 giây khớp giai điệu Doraemon)
+const SPIN_STEP_DELAYS_MS = [75, 80, 88, 98, 110, 125, 145, 170, 200, 235, 280, 340, 420];
 
 const PRICE_TIERS: Array<{ id: PriceTier; label: string }> = [
   { id: 'all', label: STRINGS.random.priceAll },
@@ -34,7 +45,9 @@ const PRICE_TIERS: Array<{ id: PriceTier; label: string }> = [
   { id: 'premium', label: STRINGS.random.pricePremium },
 ];
 
-// 03 · Màn hình Random Món / Quán theo bán kính (Cánh cửa thần kỳ)
+type DoorStage = 'idle' | 'opening' | 'revealed';
+
+// 03 · Màn hình Random Món / Quán theo bán kính (Cánh cửa thần kỳ + Hiệu ứng mở cửa 3D + Quay món + Nhạc Doraemon)
 export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
   userCoords,
   locationLabel,
@@ -43,6 +56,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
   onOpenDetail,
 }) => {
   const { spots } = useSpots();
+  const timersRef = useRef<number[]>([]);
 
   const [mode, setMode] = useState<RandomMode>('dish');
   const [radiusKm, setRadiusKm] = useState<number | null>(5);
@@ -50,8 +64,47 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
   const [selectedCategories, setSelectedCategories] = useState<FoodCategory[]>([]);
   const [priceTier, setPriceTier] = useState<PriceTier>('all');
   const [avoidRecent, setAvoidRecent] = useState(true);
-  const [isSpinning, setIsSpinning] = useState(false);
+
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SOUND_PREF_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+
+  const [doorStage, setDoorStage] = useState<DoorStage>('idle');
+  const [isDoorLeafOpen, setIsDoorLeafOpen] = useState(false);
+  const [spinCandidate, setSpinCandidate] = useState<RandomCandidate | null>(null);
+  const [spinTickKey, setSpinTickKey] = useState(0);
   const [pickedResult, setPickedResult] = useState<RandomCandidate | null>(null);
+
+  const clearDoorTimers = () => {
+    for (const id of timersRef.current) {
+      window.clearTimeout(id);
+    }
+    timersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      clearDoorTimers();
+      stopAllDoraemonAudio();
+    };
+  }, []);
+
+  const toggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      if (!next) stopAllDoraemonAudio();
+      try {
+        window.localStorage.setItem(SOUND_PREF_KEY, next ? 'on' : 'off');
+      } catch {
+        // Bỏ qua lỗi storage
+      }
+      return next;
+    });
+  };
 
   const toggleCategory = (cat: FoodCategory) => {
     setSelectedCategories((prev) =>
@@ -74,45 +127,112 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
     [spots, userCoords, radiusKm, mode, statusFilter, selectedCategories, priceTier, avoidRecent]
   );
 
-  const handleOpenDoor = () => {
-    if (candidates.length === 0 || isSpinning) return;
-    setIsSpinning(true);
-    window.setTimeout(() => {
-      const picked = pickRandomCandidate(candidates);
-      setPickedResult(picked);
-      setIsSpinning(false);
-    }, 520);
+  // Chạy trọn bộ hoạt cảnh: mở cánh cửa 3D -> phát nhạc Doraemon -> quay món giảm tốc -> chốt kết quả
+  const runDoorAnimation = () => {
+    if (candidates.length === 0 || doorStage !== 'idle') return;
+    const finalPick = pickRandomCandidate(candidates);
+    if (!finalPick) return;
+
+    clearDoorTimers();
+    setPickedResult(null);
+    setIsDoorLeafOpen(false);
+    setDoorStage('opening');
+    setSpinCandidate(candidates[0]);
+    setSpinTickKey((k) => k + 1);
+
+    if (soundEnabled) {
+      playDoraemonDoorMelody();
+    }
+
+    // Mở cánh cửa 3D sau 90ms để tạo lực đẩy mượt
+    timersRef.current.push(
+      window.setTimeout(() => {
+        setIsDoorLeafOpen(true);
+      }, 90)
+    );
+
+    // Vòng quay lướt qua các món/quán rồi giảm tốc dần về đúng finalPick
+    let elapsed = 200;
+    SPIN_STEP_DELAYS_MS.forEach((delay, idx) => {
+      elapsed += delay;
+      const isLast = idx === SPIN_STEP_DELAYS_MS.length - 1;
+
+      const timerId = window.setTimeout(() => {
+        if (isLast) {
+          setSpinCandidate(finalPick);
+          setSpinTickKey((k) => k + 1);
+          setDoorStage('revealed');
+          if (soundEnabled) {
+            playGadgetRevealFanfare();
+          }
+          const finishTimer = window.setTimeout(() => {
+            setDoorStage('idle');
+            setIsDoorLeafOpen(false);
+            setPickedResult(finalPick);
+          }, 720);
+          timersRef.current.push(finishTimer);
+        } else {
+          const nextItem = candidates[Math.floor(Math.random() * candidates.length)];
+          setSpinCandidate(nextItem);
+          setSpinTickKey((k) => k + 1);
+          if (soundEnabled) {
+            playSlotTick();
+          }
+        }
+      }, elapsed);
+
+      timersRef.current.push(timerId);
+    });
   };
 
-  const handleRetry = () => {
-    const picked = pickRandomCandidate(candidates);
-    setPickedResult(picked);
+  const handleRetryFromModal = () => {
+    setPickedResult(null);
+    window.setTimeout(() => {
+      runDoorAnimation();
+    }, 60);
   };
 
   const headerNode = (
-    <div className="flex items-center justify-between py-1">
-      <div className="flex items-center gap-2.5">
+    <div className="flex items-center justify-between gap-2 py-1">
+      <div className="flex items-center gap-2.5 min-w-0">
         <img
           src={DORAEMON_ASSETS.anywhereDoor}
           alt={STRINGS.random.title}
-          className="w-10 h-10 object-contain"
+          className="w-10 h-10 object-contain shrink-0"
         />
-        <div>
-          <h1 className="text-lg font-black text-doraemon-ink leading-tight">
+        <div className="min-w-0">
+          <h1 className="text-lg font-black text-doraemon-ink leading-tight truncate">
             {STRINGS.random.title}
           </h1>
-          <p className="text-xs font-bold text-doraemon-muted">{STRINGS.random.subtitle}</p>
+          <p className="text-xs font-bold text-doraemon-muted truncate">
+            {STRINGS.random.subtitle}
+          </p>
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={onLocate}
-        aria-label={STRINGS.map.recenterAria}
-        className="w-9 h-9 rounded-full bg-white border border-doraemon-border flex items-center justify-center text-doraemon-blue shadow-sm active:scale-95 shrink-0"
-      >
-        <Crosshair className="w-4 h-4" />
-      </button>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-label={soundEnabled ? STRINGS.random.soundOnAria : STRINGS.random.soundOffAria}
+          className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-sm active:scale-95 ${
+            soundEnabled
+              ? 'bg-doraemon-yellow-soft border-doraemon-yellow text-doraemon-dorayaki'
+              : 'bg-white border-doraemon-border text-doraemon-muted'
+          }`}
+        >
+          {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={onLocate}
+          aria-label={STRINGS.map.recenterAria}
+          className="w-9 h-9 rounded-full bg-white border border-doraemon-border flex items-center justify-center text-doraemon-blue shadow-sm active:scale-95"
+        >
+          <Crosshair className="w-4 h-4" />
+        </button>
+      </div>
     </div>
   );
 
@@ -202,7 +322,6 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
 
           {/* Bộ lọc chi tiết */}
           <BaseCard className="space-y-3.5">
-            {/* Trạng thái */}
             <div>
               <p className="text-xs font-extrabold text-doraemon-ink mb-1.5">
                 {STRINGS.random.statusLabel}
@@ -231,7 +350,6 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               </div>
             </div>
 
-            {/* Nhóm món */}
             <div>
               <p className="text-xs font-extrabold text-doraemon-ink mb-1.5">
                 {STRINGS.addModal.categoryLabel}
@@ -255,7 +373,6 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               </div>
             </div>
 
-            {/* Tầm giá */}
             <div>
               <p className="text-xs font-extrabold text-doraemon-ink mb-1.5">
                 {STRINGS.random.priceLabel}
@@ -274,7 +391,6 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               </div>
             </div>
 
-            {/* Công tắc tránh lặp 7 ngày */}
             <div className="flex items-center justify-between gap-3 pt-1 border-t border-doraemon-border/70">
               <div>
                 <p className="text-xs font-extrabold text-doraemon-ink">
@@ -308,9 +424,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               <img
                 src={DORAEMON_ASSETS.anywhereDoor}
                 alt={STRINGS.tabs.random}
-                className={`w-16 h-16 object-contain transition-transform duration-500 ${
-                  isSpinning ? 'scale-110 -rotate-6' : ''
-                }`}
+                className="w-16 h-16 object-contain"
               />
               <div className="text-left">
                 <p className="text-sm font-black text-doraemon-ink">
@@ -346,21 +460,103 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
                 variant="pink"
                 size="lg"
                 fullWidth
-                disabled={isSpinning}
+                disabled={doorStage !== 'idle'}
                 leftIcon={<Sparkles className="w-5 h-5" />}
-                onClick={handleOpenDoor}
+                onClick={runDoorAnimation}
               >
-                {isSpinning ? STRINGS.random.openingDoorBtn : STRINGS.random.openDoorBtn}
+                {doorStage !== 'idle' ? STRINGS.random.openingDoorBtn : STRINGS.random.openDoorBtn}
               </BaseButton>
             )}
           </BaseCard>
         </div>
       </BaseScreenLayout>
 
+      {/* Hoạt cảnh toàn màn hình: Mở Cánh cửa thần kỳ 3D + Quay các món ăn + Nhạc Doraemon */}
+      {doorStage !== 'idle' && spinCandidate && (
+        <div className="fixed inset-0 z-50 bg-doraemon-ink/75 backdrop-blur-sm flex items-center justify-center p-5">
+          <div className="w-full max-w-[340px] flex flex-col items-center space-y-4">
+            {/* Tiêu đề hoạt cảnh */}
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-doraemon-yellow text-doraemon-ink text-xs font-black shadow-lg">
+              <Sparkles className="w-4 h-4 animate-spin" />
+              <span>
+                {doorStage === 'revealed'
+                  ? STRINGS.random.doorRevealedTitle
+                  : STRINGS.random.doorSpinningTitle}
+              </span>
+            </div>
+
+            {/* Khung Cánh cửa thần kỳ 3D */}
+            <div className="door-scene relative w-[250px] h-[330px] rounded-t-[28px] rounded-b-2xl bg-gradient-to-b from-[#FF85B3] to-[#FF5C93] p-3 shadow-2xl border-4 border-white">
+              {/* Không gian ánh sáng vàng ấm bên trong cửa chứa vòng quay món ăn */}
+              <div className="relative w-full h-full rounded-t-[20px] rounded-b-xl bg-gradient-to-b from-[#FFF9C4] via-[#FFFDF7] to-[#E6F5FE] overflow-hidden flex flex-col items-center justify-center p-3 text-center">
+                {/* Các ngôi sao lấp lánh */}
+                <Sparkles className="w-5 h-5 text-doraemon-yellow absolute top-3 left-3 animate-sparkle" />
+                <Sparkles className="w-4 h-4 text-doraemon-pink absolute top-5 right-4 animate-sparkle" />
+                <Sparkles className="w-5 h-5 text-doraemon-blue absolute bottom-4 right-3 animate-sparkle" />
+
+                {/* Thẻ món/quán đang quay (Slot Reel) */}
+                <div
+                  key={spinTickKey}
+                  className="animate-slot-pop w-full flex flex-col items-center space-y-2.5"
+                >
+                  <div
+                    className={`w-32 h-32 rounded-3xl overflow-hidden border-4 shadow-lg bg-white transition-transform ${
+                      doorStage === 'revealed'
+                        ? 'border-doraemon-yellow scale-105'
+                        : 'border-white'
+                    }`}
+                  >
+                    <img
+                      src={resolveSpotImage(spinCandidate.spot).src}
+                      alt={spinCandidate.spot.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+
+                  <div className="space-y-0.5 px-1 w-full">
+                    {spinCandidate.dish && (
+                      <p className="text-xs font-black text-doraemon-pink-dark truncate">
+                        {spinCandidate.dish.name}
+                      </p>
+                    )}
+                    <p className="text-base font-black text-doraemon-ink line-clamp-2 leading-snug">
+                      {spinCandidate.spot.name}
+                    </p>
+                    {spinCandidate.distanceKm !== null && (
+                      <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-doraemon-blue-soft text-doraemon-blue text-[11px] font-extrabold">
+                        {formatDistanceKm(spinCandidate.distanceKm)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Cánh cửa hồng 3D có tay nắm chuông vàng mở xoay sang trái */}
+              <div
+                className={`door-leaf ${
+                  isDoorLeafOpen ? 'door-leaf-open' : ''
+                } absolute inset-3 rounded-t-[20px] rounded-b-xl bg-gradient-to-br from-[#FF7AA8] to-[#FF5590] border-2 border-[#E04379] shadow-xl flex flex-col justify-between p-4 pointer-events-none`}
+              >
+                <div className="flex-1 rounded-xl border-2 border-white/35 mb-3" />
+                <div className="flex-1 rounded-xl border-2 border-white/35" />
+                {/* Tay nắm tròn màu vàng */}
+                <div className="w-5 h-5 rounded-full bg-doraemon-yellow border-2 border-[#B45309] shadow-md absolute right-2.5 top-1/2 -translate-y-1/2" />
+              </div>
+            </div>
+
+            <img
+              src={DORAEMON_ASSETS.mascot}
+              alt={STRINGS.app.name}
+              className="w-16 h-16 object-contain drop-shadow-lg"
+            />
+          </div>
+        </div>
+      )}
+
       <RandomResultModal
         candidate={pickedResult}
         onClose={() => setPickedResult(null)}
-        onRetry={handleRetry}
+        onRetry={handleRetryFromModal}
         onOpenDetail={onOpenDetail}
       />
     </>
