@@ -24,17 +24,41 @@ const MainApp: React.FC = () => {
   const [editingSpot, setEditingSpot] = useState<Spot | null>(null);
   const [prefillTikTokUrl, setPrefillTikTokUrl] = useState('');
 
-  // Hỗ trợ nhận link chia sẻ từ Web Share Target / Android Share Intent (?sharedUrl=...)
+  // Hỗ trợ nhận link chia sẻ từ Web Share Target (?sharedUrl=...) và Android Share Intent (TikTok -> MyvT)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const shared = params.get('sharedUrl') || params.get('url') || params.get('text') || '';
-    const match = shared.match(/https?:\/\/(?:[\w-]+\.)?tiktok\.com\/[^\s]+/i);
-    if (match) {
+    const openFromSharedText = (rawText: string) => {
+      const match = rawText.match(/https?:\/\/(?:[\w-]+\.)?tiktok\.com\/[^\s]+/i);
+      if (!match) return;
       setPrefillTikTokUrl(match[0]);
       setEditingSpot(null);
       setIsAddModalOpen(true);
+    };
+
+    // 1. Kiểm tra query params trên trình duyệt / PWA
+    const params = new URLSearchParams(window.location.search);
+    const queryShared = params.get('sharedUrl') || params.get('url') || params.get('text') || '';
+    if (queryShared) {
+      openFromSharedText(queryShared);
       window.history.replaceState({}, '', window.location.pathname);
     }
+
+    // 2. Kiểm tra dữ liệu Share Intent khi app Android vừa khởi động lạnh (cold start)
+    const win = window as Window & { __MYVT_PENDING_SHARE__?: string };
+    if (win.__MYVT_PENDING_SHARE__) {
+      openFromSharedText(win.__MYVT_PENDING_SHARE__);
+      delete win.__MYVT_PENDING_SHARE__;
+    }
+
+    // 3. Lắng nghe Share Intent khi app Android đang chạy nền
+    const handleNativeShare = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (typeof detail === 'string') {
+        openFromSharedText(detail);
+      }
+    };
+
+    window.addEventListener('myvt-shared-text', handleNativeShare);
+    return () => window.removeEventListener('myvt-shared-text', handleNativeShare);
   }, []);
 
   if (!session) {

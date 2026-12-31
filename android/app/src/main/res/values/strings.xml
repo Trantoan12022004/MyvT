@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MyvT</string>
+    <string name="title_activity_main">MyvT</string>
+    <string name="package_name">com.myvt.doraemonfood</string>
+    <string name="custom_url_scheme">com.myvt.doraemonfood</string>
+</resources>

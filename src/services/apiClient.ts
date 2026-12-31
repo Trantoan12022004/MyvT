@@ -25,8 +25,36 @@ export class ApiError extends Error {
   }
 }
 
-// Hỗ trợ dùng chung cho cả Web/PWA (relative /api) và Android APK (VITE_API_BASE_URL)
-function getApiBaseUrl(): string {
+const API_BASE_STORAGE_KEY = 'myvt_api_base_url_v1';
+
+// Đọc/lưu địa chỉ server Cloudflare Pages (hữu ích cho bản Android APK)
+export function getStoredApiBaseUrl(): string {
+  try {
+    return (window.localStorage.getItem(API_BASE_STORAGE_KEY) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredApiBaseUrl(url: string): void {
+  try {
+    const cleaned = url.trim().replace(/\/+$/, '');
+    if (cleaned) {
+      window.localStorage.setItem(API_BASE_STORAGE_KEY, cleaned);
+    } else {
+      window.localStorage.removeItem(API_BASE_STORAGE_KEY);
+    }
+  } catch {
+    // Bỏ qua lỗi storage nếu không khả dụng
+  }
+}
+
+// Ưu tiên URL người dùng cấu hình trong app (cho APK) -> biến môi trường -> relative /api
+export function getApiBaseUrl(): string {
+  const runtimeUrl = getStoredApiBaseUrl();
+  if (runtimeUrl) {
+    return runtimeUrl.replace(/\/+$/, '');
+  }
   const configured = import.meta.env.VITE_API_BASE_URL?.trim() ?? '';
   return configured.replace(/\/+$/, '');
 }

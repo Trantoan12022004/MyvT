@@ -9,6 +9,7 @@ import {
 import { BaseButton, BaseCard, BaseScreenLayout, DorayakiRating } from '@/base';
 import { useSession } from '@/context/SessionContext';
 import { useSpots } from '@/context/SpotsContext';
+import { getStoredApiBaseUrl, setStoredApiBaseUrl } from '@/services/apiClient';
 import { FoodCategory, Spot } from '@/types/models';
 import { getCategoryMeta } from '@/values/categories';
 import { STRINGS } from '@/values/strings';
@@ -24,6 +25,15 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
   const { spots, isSyncing, pendingCount, refreshNow, importBackup } = useSpots();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [backupFeedback, setBackupFeedback] = useState('');
+  const [serverUrl, setServerUrl] = useState(() => getStoredApiBaseUrl());
+  const [serverUrlSaved, setServerUrlSaved] = useState(false);
+
+  const handleSaveServerUrl = () => {
+    setStoredApiBaseUrl(serverUrl);
+    setServerUrlSaved(true);
+    void refreshNow();
+    window.setTimeout(() => setServerUrlSaved(false), 2500);
+  };
 
   const stats = useMemo(() => {
     const visited = spots.filter((s) => s.status === 'visited');
@@ -255,6 +265,35 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
             >
               {STRINGS.common.logoutRoom}
             </BaseButton>
+          </div>
+
+          {/* Cấu hình địa chỉ server Cloudflare Pages cho bản cài Android APK */}
+          <div className="pt-2 border-t border-doraemon-border/70 space-y-1.5">
+            <label className="block text-[11px] font-extrabold text-doraemon-ink">
+              {STRINGS.diary.serverUrlLabel}
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={serverUrl}
+                onChange={(e) => setServerUrl(e.target.value)}
+                placeholder={STRINGS.diary.serverUrlPlaceholder}
+                className="flex-1 h-9 px-3 rounded-xl bg-doraemon-cream border border-doraemon-border text-xs font-semibold focus:outline-none focus:border-doraemon-blue"
+              />
+              <BaseButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSaveServerUrl}
+              >
+                {STRINGS.diary.serverUrlSaveBtn}
+              </BaseButton>
+            </div>
+            {serverUrlSaved && (
+              <p className="text-[11px] font-bold text-doraemon-green">
+                {STRINGS.diary.serverUrlSavedNotice}
+              </p>
+            )}
           </div>
         </BaseCard>
 

@@ -57,4 +57,4 @@ Toàn bộ 13 hình ảnh anime 2D đã được lưu cố định trong dự á
 - [x] **Phase 2:** Khởi tạo Core Frontend (Vite + React + TS + Tailwind + PWA + `values/strings` + `base/`)
 - [x] **Phase 3:** Triển khai Cloudflare Functions, D1 SQLite Schema & Local-First Sync Engine
 - [x] **Phase 4:** Xây dựng hoàn chỉnh 6 màn hình theo thiết kế Figma
-- [ ] **Phase 5:** Đóng gói Android `.apk` (Capacitor) & deploy Cloudflare Pages
+- [x] **Phase 5:** Đóng gói Android `.apk` (Capacitor) & sẵn sàng deploy Cloudflare Pages
