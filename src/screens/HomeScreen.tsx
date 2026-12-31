@@ -12,6 +12,7 @@ import { BaseButton, BaseCard, BaseChip, BaseScreenLayout } from '@/base';
 import { SpotCard } from '@/components/SpotCard';
 import { useSession } from '@/context/SessionContext';
 import { useSpots } from '@/context/SpotsContext';
+import { GpsStatus } from '@/hooks/useGeolocation';
 import { FoodCategory, Spot, SpotStatus } from '@/types/models';
 import { GeoPoint, haversineDistanceKm } from '@/utils/radiusRandomizer';
 import { FOOD_CATEGORIES } from '@/values/categories';
@@ -19,9 +20,9 @@ import { STRINGS } from '@/values/strings';
 import { AVATAR_ASSETS, DORAEMON_ASSETS } from '@/values/theme';
 
 interface HomeScreenProps {
-  userCoords: GeoPoint;
-  isGpsFallback: boolean;
-  isLocating: boolean;
+  userCoords: GeoPoint | null;
+  locationLabel: string;
+  gpsStatus: GpsStatus;
   onLocate: () => void;
   onSelectSpot: (spot: Spot) => void;
   onOpenAddWithUrl: (tiktokUrl?: string) => void;
@@ -32,8 +33,8 @@ const TIKTOK_URL_REGEX = /https?:\/\/(?:[\w-]+\.)?tiktok\.com\/[^\s]+/i;
 // 01 · Màn hình Trang chủ (Túi thần kỳ)
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   userCoords,
-  isGpsFallback,
-  isLocating,
+  locationLabel,
+  gpsStatus,
   onLocate,
   onSelectSpot,
   onOpenAddWithUrl,
@@ -92,7 +93,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       return inName || inAddress || inTags || inDishes;
     });
 
-    if (sortBy === 'nearest') {
+    if (sortBy === 'nearest' && userCoords) {
       return [...list].sort((a, b) => {
         const distA =
           a.lat !== null && a.lng !== null
@@ -133,14 +134,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <button
           type="button"
           onClick={onLocate}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-doraemon-border text-[11px] font-extrabold text-doraemon-ink shadow-sm active:scale-95"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-doraemon-border text-[11px] font-extrabold text-doraemon-ink shadow-sm active:scale-95 max-w-[140px]"
         >
           <MapPin
-            className={`w-3.5 h-3.5 ${
-              isGpsFallback ? 'text-doraemon-muted' : 'text-doraemon-blue'
-            } ${isLocating ? 'animate-pulse' : ''}`}
+            className={`w-3.5 h-3.5 shrink-0 ${
+              gpsStatus === 'ready' ? 'text-doraemon-blue' : 'text-doraemon-red'
+            } ${gpsStatus === 'locating' ? 'animate-pulse' : ''}`}
           />
-          <span>{isGpsFallback ? STRINGS.home.gpsFallback : STRINGS.home.gpsActive}</span>
+          <span className="truncate">
+            {gpsStatus === 'locating'
+              ? STRINGS.home.gpsLocating
+              : gpsStatus === 'ready'
+              ? locationLabel || STRINGS.home.gpsActive
+              : gpsStatus === 'denied'
+              ? STRINGS.home.gpsDenied
+              : STRINGS.home.gpsError}
+          </span>
         </button>
 
         <button

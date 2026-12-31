@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { Crosshair, ExternalLink, Info, Navigation, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Crosshair, ExternalLink, Info, MapPin, Navigation } from 'lucide-react';
 import { BaseButton, BaseCard, BaseChip, BaseScreenLayout, DorayakiRating } from '@/base';
 import { useSpots } from '@/context/SpotsContext';
-import { buildDirectionsUrl } from '@/hooks/useGeolocation';
+import { buildDirectionsUrl, GpsStatus } from '@/hooks/useGeolocation';
 import { resolveSpotImage } from '@/services/imageFallback';
 import { Spot } from '@/types/models';
 import { formatDistanceKm, GeoPoint, haversineDistanceKm } from '@/utils/radiusRandomizer';
@@ -12,158 +10,130 @@ import { STRINGS } from '@/values/strings';
 import { DORAEMON_ASSETS } from '@/values/theme';
 
 interface MapScreenProps {
-  userCoords: GeoPoint;
+  userCoords: GeoPoint | null;
+  locationLabel: string;
+  gpsStatus: GpsStatus;
   onLocate: () => void;
   onOpenDetail: (spot: Spot) => void;
 }
 
-const RADIUS_OPTIONS = [1, 2, 3, 5, 10];
+const RADIUS_OPTIONS: Array<number | null> = [null, 1, 2, 3, 5, 10];
 
-// 04 · Màn hình Bản đồ Chong chóng tre (Leaflet pastel + vòng tròn bán kính + ghim màu)
+// Tạo URL Google Maps Embed chính chủ (0 đồng, không cần API key, đầy đủ tên đường & quán Việt Nam)
+function buildGoogleMapsEmbedUrl(spot: Spot | null, userCoords: GeoPoint | null): string {
+  if (spot) {
+    const query =
+      spot.lat !== null && spot.lng !== null
+        ? `${spot.lat},${spot.lng}`
+        : `${spot.name} ${spot.address}`.trim();
+    return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&hl=vi&z=16&output=embed`;
+  }
+  if (userCoords) {
+    return `https://maps.google.com/maps?q=${userCoords.lat},${userCoords.lng}&hl=vi&z=15&output=embed`;
+  }
+  return 'https://maps.google.com/maps?q=Vietnam&hl=vi&z=6&output=embed';
+}
+
+// 04 · Màn hình Bản đồ Google Maps chính chủ kèm bộ lọc bán kính & chỉ đường 1 chạm
 export const MapScreen: React.FC<MapScreenProps> = ({
   userCoords,
+  locationLabel,
+  gpsStatus,
   onLocate,
   onOpenDetail,
 }) => {
   const { spots } = useSpots();
-  const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const [radiusKm, setRadiusKm] = useState<number | null>(null);
+  const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
 
-  const [radiusKm, setRadiusKm] = useState(3);
-  const [selectedSpot, setSelectedSpot] = useState<Spot | null>(null);
-
-  const spotsWithCoords = useMemo(
-    () => spots.filter((s) => s.lat !== null && s.lng !== null),
-    [spots]
+  const selectedSpot = useMemo(
+    () => (selectedSpotId ? spots.find((s) => s.id === selectedSpotId) ?? null : null),
+    [spots, selectedSpotId]
   );
-  const missingCoordsCount = spots.length - spotsWithCoords.length;
 
-  // Khởi tạo bản đồ Leaflet 1 lần duy nhất
-  useEffect(() => {
-    if (!mapContainerRef.current || mapRef.current) return;
-
-    const map = L.map(mapContainerRef.current, {
-      center: [userCoords.lat, userCoords.lng],
-      zoom: 14,
-      zoomControl: false,
-    });
-
-    // Nền bản đồ CartoDB Voyager sáng sạch pastel, miễn phí không cần API key
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      maxZoom: 19,
-    }).addTo(map);
-
-    layerGroupRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-      layerGroupRef.current = null;
-    };
-  }, []);
-
-  // Cập nhật tâm bản đồ, vòng tròn bán kính và toàn bộ ghim mỗi khi dữ liệu thay đổi
-  useEffect(() => {
-    const map = mapRef.current;
-    const group = layerGroupRef.current;
-    if (!map || !group) return;
-
-    group.clearLayers();
-
-    // Vòng tròn bán kính nét đứt màu xanh Doraemon
-    L.circle([userCoords.lat, userCoords.lng], {
-      radius: radiusKm * 1000,
-      color: '#0096E6',
-      weight: 2,
-      dashArray: '8 8',
-      fillColor: '#0096E6',
-      fillOpacity: 0.08,
-    }).addTo(group);
-
-    // Ghim avatar Doraemon ở vị trí người dùng
-    const userIcon = L.divIcon({
-      className: '',
-      html: `<div style="width:42px;height:42px;border-radius:9999px;background:#FFFDF7;border:3px solid #0096E6;box-shadow:0 4px 12px rgba(0,150,230,0.35);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-        <img src="${DORAEMON_ASSETS.mascot}" alt="Doraemon" style="width:34px;height:34px;object-fit:contain;" />
-      </div>`,
-      iconSize: [42, 42],
-      iconAnchor: [21, 21],
-    });
-    L.marker([userCoords.lat, userCoords.lng], { icon: userIcon, zIndexOffset: 500 }).addTo(group);
-
-    // Ghim hồng (Muốn đi) và ghim xanh lá (Đã ăn) cho từng quán có tọa độ
-    for (const spot of spotsWithCoords) {
-      if (spot.lat === null || spot.lng === null) continue;
-      const pinColor = spot.status === 'visited' ? '#16A34A' : '#FF6B9D';
-      const isSelected = selectedSpot?.id === spot.id;
-
-      const pinIcon = L.divIcon({
-        className: '',
-        html: `<div style="width:${isSelected ? 34 : 26}px;height:${
-          isSelected ? 34 : 26
-        }px;border-radius:9999px;background:${pinColor};border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(29,53,87,0.3);display:flex;align-items:center;justify-content:center;">
-          <div style="width:8px;height:8px;border-radius:9999px;background:#FFFFFF;"></div>
-        </div>`,
-        iconSize: [isSelected ? 34 : 26, isSelected ? 34 : 26],
-        iconAnchor: [isSelected ? 17 : 13, isSelected ? 17 : 13],
+  // Danh sách quán lọc theo bán kính hiện tại, xếp từ gần nhất đến xa nhất
+  const rankedSpots = useMemo(() => {
+    return spots
+      .map((spot) => {
+        const distanceKm =
+          userCoords && spot.lat !== null && spot.lng !== null
+            ? haversineDistanceKm(userCoords, { lat: spot.lat, lng: spot.lng })
+            : null;
+        return { spot, distanceKm };
+      })
+      .filter(({ distanceKm }) => {
+        if (radiusKm === null) return true;
+        return distanceKm !== null && distanceKm <= radiusKm;
+      })
+      .sort((a, b) => {
+        const da = a.distanceKm ?? Number.POSITIVE_INFINITY;
+        const db = b.distanceKm ?? Number.POSITIVE_INFINITY;
+        return da - db;
       });
+  }, [spots, userCoords, radiusKm]);
 
-      const marker = L.marker([spot.lat, spot.lng], { icon: pinIcon }).addTo(group);
-      marker.on('click', () => {
-        setSelectedSpot(spot);
-      });
-    }
-  }, [userCoords, radiusKm, spotsWithCoords, selectedSpot?.id]);
+  const embedUrl = useMemo(
+    () => buildGoogleMapsEmbedUrl(selectedSpot, userCoords),
+    [selectedSpot, userCoords]
+  );
 
-  const handleRecenter = () => {
+  const externalMapUrl = selectedSpot
+    ? buildDirectionsUrl(
+        selectedSpot.lat,
+        selectedSpot.lng,
+        `${selectedSpot.name} ${selectedSpot.address}`.trim(),
+        userCoords
+      )
+    : userCoords
+    ? `https://www.google.com/maps/search/?api=1&query=${userCoords.lat},${userCoords.lng}`
+    : 'https://www.google.com/maps';
+
+  const handleMyLocation = () => {
+    setSelectedSpotId(null);
     onLocate();
-    mapRef.current?.setView([userCoords.lat, userCoords.lng], 14, { animate: true });
   };
-
-  const selectedDistanceKm =
-    selectedSpot && selectedSpot.lat !== null && selectedSpot.lng !== null
-      ? haversineDistanceKm(userCoords, { lat: selectedSpot.lat, lng: selectedSpot.lng })
-      : null;
 
   const headerNode = (
     <div className="space-y-2 py-1">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={DORAEMON_ASSETS.takeCopter}
             alt={STRINGS.map.title}
-            className="w-9 h-9 object-contain"
+            className="w-9 h-9 object-contain shrink-0"
           />
-          <div>
-            <h1 className="text-base font-black text-doraemon-ink leading-tight">
+          <div className="min-w-0">
+            <h1 className="text-base font-black text-doraemon-ink leading-tight truncate">
               {STRINGS.map.title}
             </h1>
-            <p className="text-[11px] font-bold text-doraemon-muted">{STRINGS.map.subtitle}</p>
+            <p className="text-[11px] font-bold text-doraemon-muted truncate">
+              {locationLabel || STRINGS.map.subtitle}
+            </p>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={handleRecenter}
+          onClick={handleMyLocation}
           aria-label={STRINGS.map.recenterAria}
-          className="w-9 h-9 rounded-full bg-white border border-doraemon-border flex items-center justify-center text-doraemon-blue shadow-sm active:scale-95"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-doraemon-blue text-white text-[11px] font-extrabold shadow-sm active:scale-95 shrink-0"
         >
-          <Crosshair className="w-4 h-4" />
+          <Crosshair className={`w-3.5 h-3.5 ${gpsStatus === 'locating' ? 'animate-spin' : ''}`} />
+          <span>{STRINGS.map.myLocationBtn}</span>
         </button>
       </div>
 
-      {/* Hàng chip chỉnh nhanh bán kính vòng tròn */}
+      {/* Hàng chip lọc bán kính */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {RADIUS_OPTIONS.map((km) => (
           <BaseChip
-            key={km}
+            key={km === null ? 'all' : km}
             active={radiusKm === km}
             onClick={() => setRadiusKm(km)}
           >
-            {STRINGS.map.radiusFilterPrefix} {km} {STRINGS.random.radiusKmSuffix}
+            {km === null
+              ? STRINGS.random.radiusAll
+              : `${STRINGS.map.radiusFilterPrefix} ${km} ${STRINGS.random.radiusKmSuffix}`}
           </BaseChip>
         ))}
       </div>
@@ -172,78 +142,61 @@ export const MapScreen: React.FC<MapScreenProps> = ({
 
   return (
     <BaseScreenLayout header={headerNode}>
-      <div className="space-y-2.5 mt-1">
-        {/* Chú giải màu ghim */}
-        <div className="flex items-center justify-between px-3 py-1.5 rounded-2xl bg-white border border-doraemon-border text-[11px] font-extrabold">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1 text-doraemon-blue">
-              <span className="w-2.5 h-2.5 rounded-full bg-doraemon-blue" />
-              {STRINGS.map.legendYou}
-            </span>
-            <span className="inline-flex items-center gap-1 text-doraemon-pink-dark">
-              <span className="w-2.5 h-2.5 rounded-full bg-doraemon-pink" />
-              {STRINGS.map.legendWishlist}
-            </span>
-            <span className="inline-flex items-center gap-1 text-doraemon-green">
-              <span className="w-2.5 h-2.5 rounded-full bg-doraemon-green" />
-              {STRINGS.map.legendVisited}
-            </span>
+      <div className="space-y-3 mt-1">
+        {!userCoords && gpsStatus !== 'locating' && (
+          <div
+            onClick={handleMyLocation}
+            className="cursor-pointer rounded-2xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-bold text-doraemon-dorayaki"
+          >
+            {STRINGS.home.gpsRequiredHint}
           </div>
-          <span className="text-doraemon-muted">
-            {spotsWithCoords.length}/{spots.length}
-          </span>
-        </div>
-
-        {/* Khung bản đồ Leaflet */}
-        <div className="relative rounded-3xl overflow-hidden border-2 border-white shadow-card bg-doraemon-blue-soft">
-          <div ref={mapContainerRef} className="w-full h-[54dvh] min-h-[340px]" />
-        </div>
-
-        {missingCoordsCount > 0 && (
-          <p className="text-[11px] font-bold text-doraemon-muted text-center">
-            {missingCoordsCount} {STRINGS.map.noCoordsNotice}
-          </p>
         )}
 
-        {/* Thẻ trượt xem nhanh quán khi bấm vào ghim */}
+        {/* Khung Google Maps chính chủ (tiếng Việt, miễn phí 0 đồng, không lỗi tile) */}
+        <div className="relative rounded-3xl overflow-hidden border-2 border-white shadow-card bg-doraemon-blue-soft">
+          <iframe
+            key={embedUrl}
+            title={STRINGS.map.title}
+            src={embedUrl}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            className="w-full h-[42dvh] min-h-[280px] border-0"
+          />
+
+          <a
+            href={externalMapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-doraemon-blue text-xs font-extrabold shadow-md border border-doraemon-border"
+          >
+            <Navigation className="w-3.5 h-3.5" />
+            <span>{STRINGS.map.openGoogleMapsBtn}</span>
+          </a>
+        </div>
+
+        {/* Thẻ thao tác nhanh cho quán đang chọn trên Google Maps */}
         {selectedSpot && (
-          <BaseCard padding="sm" className="border-doraemon-blue/40">
-            <div className="flex gap-3">
+          <BaseCard padding="sm" tone="blue">
+            <div className="flex gap-3 items-center">
               <img
                 src={resolveSpotImage(selectedSpot).src}
                 alt={selectedSpot.name}
-                className="w-20 h-20 rounded-2xl object-cover shrink-0 border border-doraemon-border"
+                className="w-16 h-16 rounded-2xl object-cover shrink-0 border border-white"
               />
               <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-black text-doraemon-ink truncate">
-                    {selectedSpot.name}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSpot(null)}
-                    aria-label={STRINGS.common.close}
-                    className="text-doraemon-muted hover:text-doraemon-ink"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <p className="text-xs text-doraemon-muted truncate mt-0.5">
-                  {selectedSpot.address}
-                  {selectedDistanceKm !== null ? ` • ${formatDistanceKm(selectedDistanceKm)}` : ''}
+                <h2 className="text-sm font-black text-doraemon-ink truncate">
+                  {selectedSpot.name}
+                </h2>
+                <p className="text-[11px] font-semibold text-doraemon-muted truncate">
+                  {selectedSpot.address || STRINGS.detail.addressEmpty}
                 </p>
-                {selectedSpot.overallRating > 0 && (
-                  <div className="mt-1">
-                    <DorayakiRating value={selectedSpot.overallRating} size="sm" showNumeric />
-                  </div>
-                )}
-
                 <div className="flex gap-1.5 mt-2">
                   <a
                     href={buildDirectionsUrl(
                       selectedSpot.lat,
                       selectedSpot.lng,
-                      `${selectedSpot.name} ${selectedSpot.address}`.trim()
+                      `${selectedSpot.name} ${selectedSpot.address}`.trim(),
+                      userCoords
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -261,11 +214,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                   </a>
 
                   {selectedSpot.tiktokUrl && (
-                    <a
-                      href={selectedSpot.tiktokUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <a href={selectedSpot.tiktokUrl} target="_blank" rel="noopener noreferrer">
                       <BaseButton
                         type="button"
                         variant="dark"
@@ -291,6 +240,77 @@ export const MapScreen: React.FC<MapScreenProps> = ({
             </div>
           </BaseCard>
         )}
+
+        {/* Danh sách quán trong khu vực: bấm quán nào Google Maps ghim thẳng quán đó */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-xs font-black uppercase tracking-wide text-doraemon-muted">
+              {STRINGS.map.nearbyListTitle} ({rankedSpots.length})
+            </h2>
+          </div>
+
+          {rankedSpots.length === 0 ? (
+            <BaseCard padding="sm" className="text-center text-xs font-bold text-doraemon-muted">
+              {STRINGS.map.emptyInRadius}
+            </BaseCard>
+          ) : (
+            <div className="space-y-2">
+              {rankedSpots.map(({ spot, distanceKm }) => {
+                const isSelected = selectedSpot?.id === spot.id;
+                return (
+                  <button
+                    key={spot.id}
+                    type="button"
+                    onClick={() => setSelectedSpotId(spot.id)}
+                    className={`w-full text-left p-2.5 rounded-2xl border transition-all flex items-center gap-3 active:scale-[0.99] ${
+                      isSelected
+                        ? 'bg-doraemon-blue-soft border-doraemon-blue shadow-sm'
+                        : 'bg-white border-doraemon-border'
+                    }`}
+                  >
+                    <img
+                      src={resolveSpotImage(spot).src}
+                      alt={spot.name}
+                      className="w-12 h-12 rounded-xl object-cover shrink-0 border border-doraemon-border"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-extrabold text-doraemon-ink truncate">
+                          {spot.name}
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white shrink-0 ${
+                            spot.status === 'visited' ? 'bg-doraemon-green' : 'bg-doraemon-pink'
+                          }`}
+                        >
+                          {spot.status === 'visited'
+                            ? STRINGS.badges.visited
+                            : STRINGS.badges.wishlist}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 mt-0.5">
+                        <p className="text-[11px] text-doraemon-muted truncate flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-doraemon-blue shrink-0" />
+                          <span>{spot.address || STRINGS.detail.addressEmpty}</span>
+                        </p>
+                        {distanceKm !== null && (
+                          <span className="text-[11px] font-black text-doraemon-blue shrink-0">
+                            {formatDistanceKm(distanceKm)}
+                          </span>
+                        )}
+                      </div>
+                      {spot.overallRating > 0 && (
+                        <div className="mt-1">
+                          <DorayakiRating value={spot.overallRating} size="sm" />
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </BaseScreenLayout>
   );

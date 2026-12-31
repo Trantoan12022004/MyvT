@@ -21,7 +21,7 @@ import { STRINGS } from '@/values/strings';
 
 interface SpotDetailScreenProps {
   spot: Spot;
-  userCoords: GeoPoint;
+  userCoords: GeoPoint | null;
   onBack: () => void;
   onEdit: (spot: Spot) => void;
 }
@@ -47,14 +47,15 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
   const categoryMeta = getCategoryMeta(spot.category);
 
   const distanceKm =
-    spot.lat !== null && spot.lng !== null
+    userCoords && spot.lat !== null && spot.lng !== null
       ? haversineDistanceKm(userCoords, { lat: spot.lat, lng: spot.lng })
       : null;
 
   const directionsUrl = buildDirectionsUrl(
     spot.lat,
     spot.lng,
-    `${spot.name} ${spot.address}`.trim()
+    `${spot.name} ${spot.address}`.trim(),
+    userCoords
   );
 
   const handleToggleStatus = async () => {

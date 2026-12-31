@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   MapPin,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -26,7 +27,8 @@ interface AddTikTokModalProps {
   open: boolean;
   initialSpot?: Spot | null;
   initialTikTokUrl?: string;
-  userCoords: GeoPoint;
+  userCoords: GeoPoint | null;
+  onRequestLocate: () => Promise<void>;
   onClose: () => void;
   onSaved?: (spot: Spot) => void;
 }
@@ -41,24 +43,28 @@ interface DraftDish {
   createdAt: number;
 }
 
+const TIKTOK_URL_MATCH = /https?:\/\/(?:[\w-]+\.)?tiktok\.com\/[^\s]+/i;
+
 function createId(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-// 02 · Modal Thêm / Chỉnh sửa quán ăn từ link TikTok (Rút Túi thần kỳ)
+// 02 · Modal Thêm / Chỉnh sửa quán ăn từ link TikTok (tự động phân tích món ăn, địa chỉ & tọa độ)
 export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
   open,
   initialSpot = null,
   initialTikTokUrl = '',
   userCoords,
+  onRequestLocate,
   onClose,
   onSaved,
 }) => {
   const { session } = useSession();
   const { saveSpot } = useSpots();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lastAutoExtractedUrlRef = useRef<string>('');
 
   const [tiktokUrl, setTiktokUrl] = useState('');
   const [tiktokAuthor, setTiktokAuthor] = useState('');
@@ -84,9 +90,81 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
+  const runTikTokExtraction = useCallback(
+    async (rawInput: string) => {
+      const match = rawInput.trim().match(TIKTOK_URL_MATCH);
+      const cleanUrl = match ? match[0] : rawInput.trim();
+      if (!cleanUrl || !session?.roomKey) return;
+
+      lastAutoExtractedUrlRef.current = cleanUrl;
+      setIsExtracting(true);
+      setExtractNotice('');
+
+      try {
+        const data = await apiClient.extractTikTok(session.roomKey, cleanUrl, userCoords);
+        setTiktokUrl(data.resolvedUrl || cleanUrl);
+        setTiktokAuthor(data.authorName || '');
+        setTiktokCaption(data.caption || '');
+        setTiktokThumbnail(data.thumbnailUrl || '');
+
+        if (data.suggestedName) {
+          setName((prev) => (prev.trim() ? prev : data.suggestedName));
+        }
+        if (data.suggestedPriceRange) {
+          setPriceRange((prev) => (prev.trim() ? prev : data.suggestedPriceRange));
+        }
+        if (data.suggestedAddress) {
+          setAddress((prev) => (prev.trim() ? prev : data.suggestedAddress));
+        }
+        if (data.suggestedLat !== null && data.suggestedLng !== null) {
+          setLat((prev) => (prev !== null ? prev : data.suggestedLat));
+          setLng((prev) => (prev !== null ? prev : data.suggestedLng));
+        }
+        if (data.suggestedCategory && data.suggestedCategory !== 'other') {
+          setCategory(data.suggestedCategory);
+        } else {
+          const fallbackCat = detectFoodCategory(`${data.suggestedName} ${data.caption}`);
+          if (fallbackCat !== 'other') {
+            setCategory(fallbackCat);
+          }
+        }
+
+        // Tự động điền các món ăn nhận diện được vào danh sách món của quán
+        if (Array.isArray(data.suggestedDishes) && data.suggestedDishes.length > 0) {
+          setDishes((prev) => {
+            if (prev.some((d) => d.name.trim().length > 0)) return prev;
+            const now = Date.now();
+            return data.suggestedDishes.map((dishName) => ({
+              id: createId(),
+              name: dishName,
+              priceText: '',
+              note: '',
+              rating: 0,
+              tried: false,
+              createdAt: now,
+            }));
+          });
+        }
+
+        const hasFullHints = Boolean(data.suggestedAddress || data.suggestedDishes.length > 0);
+        setExtractNotice(
+          hasFullHints ? STRINGS.addModal.extractSuccess : STRINGS.addModal.extractPartialHint
+        );
+      } catch {
+        setExtractNotice(STRINGS.addModal.extractFallbackHint);
+      } finally {
+        setIsExtracting(false);
+      }
+    },
+    [session?.roomKey, userCoords]
+  );
+
   // Nạp lại form mỗi khi mở modal cho quán mới hoặc sửa quán cũ
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      lastAutoExtractedUrlRef.current = '';
+      return;
+    }
 
     if (initialSpot) {
       setTiktokUrl(initialSpot.tiktokUrl);
@@ -113,6 +191,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           createdAt: d.createdAt,
         }))
       );
+      lastAutoExtractedUrlRef.current = initialSpot.tiktokUrl;
     } else {
       setTiktokUrl(initialTikTokUrl);
       setTiktokAuthor('');
@@ -128,6 +207,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       setLng(null);
       setTagsText('');
       setDishes([]);
+      lastAutoExtractedUrlRef.current = '';
     }
 
     setExtractNotice('');
@@ -136,43 +216,26 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     setFormError('');
   }, [open, initialSpot, initialTikTokUrl]);
 
+  // Tự động kích hoạt phân tích ngay khi dán link TikTok mới hợp lệ (không cần bấm nút thủ công)
+  useEffect(() => {
+    if (!open || initialSpot) return;
+    const match = tiktokUrl.trim().match(TIKTOK_URL_MATCH);
+    if (!match) return;
+    const matchedUrl = match[0];
+    if (matchedUrl === lastAutoExtractedUrlRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      void runTikTokExtraction(matchedUrl);
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [open, initialSpot, tiktokUrl, runTikTokExtraction]);
+
   const previewImg = resolveSpotImage({ customPhoto, tiktokThumbnail, category });
-
-  const handleExtractTikTok = async () => {
-    const rawUrl = tiktokUrl.trim();
-    if (!rawUrl || !session?.roomKey) return;
-
-    setIsExtracting(true);
-    setExtractNotice('');
-    try {
-      const data = await apiClient.extractTikTok(session.roomKey, rawUrl);
-      setTiktokUrl(data.resolvedUrl || rawUrl);
-      setTiktokAuthor(data.authorName || '');
-      setTiktokCaption(data.caption || '');
-      setTiktokThumbnail(data.thumbnailUrl || '');
-
-      if (!name.trim() && data.suggestedName) {
-        setName(data.suggestedName);
-      }
-      if (!priceRange.trim() && data.suggestedPriceRange) {
-        setPriceRange(data.suggestedPriceRange);
-      }
-      const detected = detectFoodCategory(`${data.suggestedName} ${data.caption}`);
-      if (detected !== 'other') {
-        setCategory(detected);
-      }
-      setExtractNotice(STRINGS.addModal.extractSuccess);
-    } catch {
-      setExtractNotice(STRINGS.addModal.extractFallbackHint);
-    } finally {
-      setIsExtracting(false);
-    }
-  };
 
   const handleAddressChange = (value: string) => {
     setAddress(value);
     setGeoError('');
-    // Nếu người dùng dán trực tiếp link Google Maps -> tự tách lat/lng ngay
     const parsed = parseGoogleMapsCoords(value);
     if (parsed) {
       setLat(parsed.lat);
@@ -195,7 +258,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     setIsGeocoding(true);
     setGeoError('');
     try {
-      const { results } = await apiClient.geocodeAddress(session.roomKey, query);
+      const { results } = await apiClient.geocodeAddress(session.roomKey, query, userCoords);
       if (results.length === 0) {
         setGeoError(STRINGS.addModal.geocodeEmpty);
       } else if (results.length === 1) {
@@ -213,11 +276,16 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     }
   };
 
-  const handleUseCurrentGps = () => {
-    setLat(userCoords.lat);
-    setLng(userCoords.lng);
-    setGeoSuggestions([]);
-    setGeoError('');
+  const handleUseCurrentGps = async () => {
+    if (userCoords) {
+      setLat(userCoords.lat);
+      setLng(userCoords.lng);
+      setGeoSuggestions([]);
+      setGeoError('');
+      return;
+    }
+    setGeoError(STRINGS.addModal.noGpsNotice);
+    await onRequestLocate();
   };
 
   const handlePickPhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -308,8 +376,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       overallRating: initialSpot?.overallRating ?? 0,
       tags,
       addedBy: initialSpot?.addedBy || session?.displayName || '',
-      lastEatenAt:
-        status === 'visited' ? initialSpot?.lastEatenAt ?? now : null,
+      lastEatenAt: status === 'visited' ? initialSpot?.lastEatenAt ?? now : null,
       createdAt: initialSpot?.createdAt ?? now,
       updatedAt: now,
       dishes: cleanedDishes,
@@ -331,7 +398,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       onClose={onClose}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        {/* Khu vực dán link TikTok + nút tự lấy metadata */}
+        {/* Khu vực dán link TikTok -> tự động phân tích món ăn, địa chỉ & ảnh bìa */}
         <div className="p-3 rounded-2xl bg-doraemon-tiktok/5 border border-doraemon-border space-y-2">
           <label className="block text-xs font-extrabold text-doraemon-ink">
             {STRINGS.addModal.tiktokUrlLabel}
@@ -340,7 +407,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
             <div className="relative flex-1">
               <Link2 className="w-4 h-4 text-doraemon-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                type="url"
+                type="text"
                 value={tiktokUrl}
                 onChange={(e) => setTiktokUrl(e.target.value)}
                 placeholder={STRINGS.addModal.tiktokUrlPlaceholder}
@@ -352,9 +419,13 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
               variant="dark"
               size="sm"
               disabled={!tiktokUrl.trim() || isExtracting}
-              onClick={() => void handleExtractTikTok()}
+              onClick={() => void runTikTokExtraction(tiktokUrl)}
               leftIcon={
-                isExtracting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : undefined
+                isExtracting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-[#25F4EE]" />
+                )
               }
             >
               {isExtracting ? STRINGS.addModal.extractingBtn : STRINGS.addModal.extractBtn}
@@ -362,6 +433,16 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           </div>
           {extractNotice && (
             <p className="text-[11px] font-bold text-doraemon-blue leading-snug">{extractNotice}</p>
+          )}
+          {tiktokCaption && (
+            <div className="p-2 rounded-xl bg-white border border-doraemon-border/80">
+              <p className="text-[10px] font-extrabold uppercase text-doraemon-muted">
+                {STRINGS.addModal.detectedCaptionLabel}
+              </p>
+              <p className="text-[11px] text-doraemon-ink line-clamp-3 mt-0.5 leading-relaxed">
+                {tiktokCaption}
+              </p>
+            </div>
           )}
         </div>
 
@@ -526,7 +607,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleUseCurrentGps}
+              onClick={() => void handleUseCurrentGps()}
               leftIcon={<Crosshair className="w-3.5 h-3.5 text-doraemon-blue" />}
             >
               {STRINGS.addModal.useGpsBtn}

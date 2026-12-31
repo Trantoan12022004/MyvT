@@ -1,52 +1,163 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
+import { apiClient } from '@/services/apiClient';
 import { GeoPoint } from '@/utils/radiusRandomizer';
 
-// Tâm mặc định (Q.1, TP.HCM) khi thiết bị chưa cấp quyền GPS
-export const DEFAULT_CENTER: GeoPoint = { lat: 10.7769, lng: 106.7009 };
+export type GpsStatus = 'locating' | 'ready' | 'denied' | 'error';
 
-// Tạo đường dẫn chỉ đường 1 chạm (hoạt động tốt trên cả iOS & Android)
+const LAST_GPS_STORAGE_KEY = 'myvt_last_real_gps_v1';
+
+// Tạo đường dẫn mở chỉ đường trực tiếp trong Google Maps (từ vị trí thật hiện tại -> quán)
 export function buildDirectionsUrl(
   lat: number | null,
   lng: number | null,
-  fallbackQuery: string
+  fallbackQuery: string,
+  origin?: GeoPoint | null
 ): string {
-  if (lat !== null && lng !== null) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  const destination =
+    lat !== null && lng !== null ? `${lat},${lng}` : fallbackQuery;
+
+  const params = new URLSearchParams({
+    api: '1',
+    destination,
+    travelmode: 'driving',
+  });
+  if (origin) {
+    params.set('origin', `${origin.lat},${origin.lng}`);
   }
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery)}`;
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
-// Hook lấy tọa độ GPS hiện tại của người dùng kèm trạng thái fallback an toàn
-export function useGeolocation() {
-  const [coords, setCoords] = useState<GeoPoint>(DEFAULT_CENTER);
-  const [isFallback, setIsFallback] = useState(true);
-  const [isLocating, setIsLocating] = useState(false);
+function readCachedRealGps(): { coords: GeoPoint; label: string } | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_GPS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { coords?: GeoPoint; label?: string };
+    if (
+      parsed.coords &&
+      Number.isFinite(parsed.coords.lat) &&
+      Number.isFinite(parsed.coords.lng)
+    ) {
+      return { coords: parsed.coords, label: parsed.label ?? '' };
+    }
+  } catch {
+    // Bỏ qua nếu không đọc được cache
+  }
+  return null;
+}
 
-  const locate = useCallback(() => {
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      return;
+function writeCachedRealGps(coords: GeoPoint, label: string) {
+  try {
+    window.localStorage.setItem(LAST_GPS_STORAGE_KEY, JSON.stringify({ coords, label }));
+  } catch {
+    // Bỏ qua lỗi quota
+  }
+}
+
+// Lấy vị trí GPS thật theo 2 tầng (GPS chính xác cao -> Định vị Wi-Fi/mạng) cho cả Android APK & Web/iOS
+async function fetchDevicePosition(): Promise<GeoPoint> {
+  if (Capacitor.isNativePlatform()) {
+    const perm = await Geolocation.checkPermissions();
+    if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+      const requested = await Geolocation.requestPermissions();
+      if (requested.location !== 'granted' && requested.coarseLocation !== 'granted') {
+        throw new Error('PERMISSION_DENIED');
+      }
     }
 
-    setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setCoords({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        });
-        setIsFallback(false);
-        setIsLocating(false);
-      },
-      () => {
-        setIsLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 }
-    );
-  }, []);
+    try {
+      const highAcc = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 30_000,
+      });
+      return { lat: highAcc.coords.latitude, lng: highAcc.coords.longitude };
+    } catch {
+      const lowAcc = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: false,
+        timeout: 12000,
+        maximumAge: 60_000,
+      });
+      return { lat: lowAcc.coords.latitude, lng: lowAcc.coords.longitude };
+    }
+  }
+
+  const getBrowserPos = (enableHighAccuracy: boolean) =>
+    new Promise<GeoPoint>((resolve, reject) => {
+      if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+        reject(new Error('UNSUPPORTED'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        (err) => reject(err),
+        { enableHighAccuracy, timeout: 10000, maximumAge: 30_000 }
+      );
+    });
+
+  try {
+    return await getBrowserPos(true);
+  } catch (err) {
+    if (
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as GeolocationPositionError).code === 1
+    ) {
+      throw new Error('PERMISSION_DENIED');
+    }
+    return await getBrowserPos(false);
+  }
+}
+
+// Hook quản lý GPS thật của thiết bị (không giả Q.1 khi chưa định vị được)
+export function useGeolocation(roomKey?: string) {
+  const cached = readCachedRealGps();
+  const [coords, setCoords] = useState<GeoPoint | null>(() => cached?.coords ?? null);
+  const [locationLabel, setLocationLabel] = useState<string>(() => cached?.label ?? '');
+  const [status, setStatus] = useState<GpsStatus>(() => (cached ? 'ready' : 'locating'));
+
+  const locate = useCallback(async () => {
+    setStatus('locating');
+    try {
+      const nextCoords = await fetchDevicePosition();
+      setCoords(nextCoords);
+      setStatus('ready');
+
+      let label = `${nextCoords.lat.toFixed(4)}, ${nextCoords.lng.toFixed(4)}`;
+      if (roomKey) {
+        try {
+          const res = await apiClient.reverseGeocode(roomKey, nextCoords.lat, nextCoords.lng);
+          if (res.label) {
+            label = res.label;
+          }
+        } catch {
+          // Giữ tọa độ gọn nếu reverse geocode tạm lỗi
+        }
+      }
+      setLocationLabel(label);
+      writeCachedRealGps(nextCoords, label);
+    } catch (err) {
+      const isDenied =
+        (err instanceof Error && err.message === 'PERMISSION_DENIED') ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as GeolocationPositionError).code === 1);
+      setStatus(isDenied ? 'denied' : 'error');
+    }
+  }, [roomKey]);
 
   useEffect(() => {
-    locate();
+    void locate();
   }, [locate]);
 
-  return { coords, setCoords, isFallback, isLocating, locate };
+  return {
+    coords,
+    locationLabel,
+    status,
+    isLocating: status === 'locating',
+    locate,
+  };
 }

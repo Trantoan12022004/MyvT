@@ -16,7 +16,7 @@ import { Spot, TabKey } from '@/types/models';
 const MainApp: React.FC = () => {
   const { session } = useSession();
   const { spots } = useSpots();
-  const { coords, isFallback, isLocating, locate } = useGeolocation();
+  const { coords, locationLabel, status: gpsStatus, locate } = useGeolocation(session?.roomKey);
 
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
@@ -95,9 +95,9 @@ const MainApp: React.FC = () => {
           {activeTab === 'home' && (
             <HomeScreen
               userCoords={coords}
-              isGpsFallback={isFallback}
-              isLocating={isLocating}
-              onLocate={locate}
+              locationLabel={locationLabel}
+              gpsStatus={gpsStatus}
+              onLocate={() => void locate()}
               onSelectSpot={(spot) => setSelectedSpotId(spot.id)}
               onOpenAddWithUrl={(url) => handleOpenAdd(url ?? '')}
             />
@@ -106,8 +106,9 @@ const MainApp: React.FC = () => {
           {activeTab === 'random' && (
             <RandomizerScreen
               userCoords={coords}
-              isGpsFallback={isFallback}
-              onLocate={locate}
+              locationLabel={locationLabel}
+              gpsStatus={gpsStatus}
+              onLocate={() => void locate()}
               onOpenDetail={(spot) => setSelectedSpotId(spot.id)}
             />
           )}
@@ -115,7 +116,9 @@ const MainApp: React.FC = () => {
           {activeTab === 'map' && (
             <MapScreen
               userCoords={coords}
-              onLocate={locate}
+              locationLabel={locationLabel}
+              gpsStatus={gpsStatus}
+              onLocate={() => void locate()}
               onOpenDetail={(spot) => setSelectedSpotId(spot.id)}
             />
           )}
@@ -137,6 +140,7 @@ const MainApp: React.FC = () => {
         initialSpot={editingSpot}
         initialTikTokUrl={prefillTikTokUrl}
         userCoords={coords}
+        onRequestLocate={locate}
         onClose={() => {
           setIsAddModalOpen(false);
           setEditingSpot(null);

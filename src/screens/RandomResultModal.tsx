@@ -4,13 +4,14 @@ import { BaseButton, BaseModal, DorayakiRating, TikTokBadge } from '@/base';
 import { buildDirectionsUrl } from '@/hooks/useGeolocation';
 import { resolveSpotImage } from '@/services/imageFallback';
 import { Spot } from '@/types/models';
-import { formatDistanceKm, RandomCandidate } from '@/utils/radiusRandomizer';
+import { formatDistanceKm, GeoPoint, RandomCandidate } from '@/utils/radiusRandomizer';
 import { getCategoryMeta } from '@/values/categories';
 import { STRINGS } from '@/values/strings';
 import { DORAEMON_ASSETS } from '@/values/theme';
 
 interface RandomResultModalProps {
   candidate: RandomCandidate | null;
+  userCoords: GeoPoint | null;
   onClose: () => void;
   onRetry: () => void;
   onOpenDetail: (spot: Spot) => void;
@@ -19,6 +20,7 @@ interface RandomResultModalProps {
 // 03b · Modal chúc mừng kết quả mở Cánh cửa thần kỳ
 export const RandomResultModal: React.FC<RandomResultModalProps> = ({
   candidate,
+  userCoords,
   onClose,
   onRetry,
   onOpenDetail,
@@ -31,7 +33,8 @@ export const RandomResultModal: React.FC<RandomResultModalProps> = ({
   const directionsUrl = buildDirectionsUrl(
     spot.lat,
     spot.lng,
-    `${spot.name} ${spot.address}`.trim()
+    `${spot.name} ${spot.address}`.trim(),
+    userCoords
   );
 
   return (

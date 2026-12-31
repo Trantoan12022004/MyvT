@@ -62,9 +62,3 @@
   box-shadow: 0 3px 10px rgba(29, 53, 87, 0.25);
   cursor: pointer;
 }
-
-/* Tùy chỉnh bản đồ Leaflet hợp với giao diện mobile Doraemon */
-.leaflet-container {
-  font-family: 'Nunito', system-ui, sans-serif;
-  z-index: 10;
-}

@@ -1,4 +1,5 @@
-import { Spot } from '@/types/models';
+import { FoodCategory, Spot } from '@/types/models';
+import { GeoPoint } from '@/utils/radiusRandomizer';
 
 export interface TikTokExtractResult {
   resolvedUrl: string;
@@ -6,7 +7,12 @@ export interface TikTokExtractResult {
   authorName: string;
   thumbnailUrl: string;
   suggestedName: string;
+  suggestedAddress: string;
+  suggestedDishes: string[];
   suggestedPriceRange: string;
+  suggestedCategory: FoodCategory;
+  suggestedLat: number | null;
+  suggestedLng: number | null;
 }
 
 export interface GeocodeResult {
@@ -130,16 +136,35 @@ export const apiClient = {
     );
   },
 
-  extractTikTok(roomKey: string, tiktokUrl: string) {
-    const encoded = encodeURIComponent(tiktokUrl);
-    return requestJson<TikTokExtractResult>(`/api/tiktok?url=${encoded}`, roomKey, {
+  extractTikTok(roomKey: string, tiktokUrl: string, nearCoords?: GeoPoint | null) {
+    const params = new URLSearchParams({ url: tiktokUrl });
+    if (nearCoords) {
+      params.set('lat', String(nearCoords.lat));
+      params.set('lng', String(nearCoords.lng));
+    }
+    return requestJson<TikTokExtractResult>(`/api/tiktok?${params.toString()}`, roomKey, {
       method: 'GET',
     });
   },
 
-  geocodeAddress(roomKey: string, query: string) {
-    const encoded = encodeURIComponent(query);
-    return requestJson<{ results: GeocodeResult[] }>(`/api/geocode?q=${encoded}`, roomKey, {
+  geocodeAddress(roomKey: string, query: string, nearCoords?: GeoPoint | null) {
+    const params = new URLSearchParams({ q: query });
+    if (nearCoords) {
+      params.set('lat', String(nearCoords.lat));
+      params.set('lng', String(nearCoords.lng));
+    }
+    return requestJson<{ results: GeocodeResult[] }>(`/api/geocode?${params.toString()}`, roomKey, {
+      method: 'GET',
+    });
+  },
+
+  reverseGeocode(roomKey: string, lat: number, lng: number) {
+    const params = new URLSearchParams({
+      reverse: '1',
+      lat: String(lat),
+      lng: String(lng),
+    });
+    return requestJson<{ label: string }>(`/api/geocode?${params.toString()}`, roomKey, {
       method: 'GET',
     });
   },

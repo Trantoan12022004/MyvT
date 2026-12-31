@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Crosshair, Sparkles } from 'lucide-react';
 import { BaseButton, BaseCard, BaseChip, BaseScreenLayout } from '@/base';
 import { useSpots } from '@/context/SpotsContext';
+import { GpsStatus } from '@/hooks/useGeolocation';
 import { FoodCategory, Spot, SpotStatus } from '@/types/models';
 import {
   filterRandomCandidates,
@@ -17,8 +18,9 @@ import { DORAEMON_ASSETS } from '@/values/theme';
 import { RandomResultModal } from './RandomResultModal';
 
 interface RandomizerScreenProps {
-  userCoords: GeoPoint;
-  isGpsFallback: boolean;
+  userCoords: GeoPoint | null;
+  locationLabel: string;
+  gpsStatus: GpsStatus;
   onLocate: () => void;
   onOpenDetail: (spot: Spot) => void;
 }
@@ -35,7 +37,8 @@ const PRICE_TIERS: Array<{ id: PriceTier; label: string }> = [
 // 03 · Màn hình Random Món / Quán theo bán kính (Cánh cửa thần kỳ)
 export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
   userCoords,
-  isGpsFallback,
+  locationLabel,
+  gpsStatus,
   onLocate,
   onOpenDetail,
 }) => {
@@ -186,10 +189,14 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               })}
             </div>
 
-            {isGpsFallback && (
+            {gpsStatus !== 'ready' ? (
               <p className="text-[11px] font-bold text-doraemon-dorayaki">
-                {STRINGS.home.gpsFallback}
+                {STRINGS.home.gpsRequiredHint}
               </p>
+            ) : (
+              locationLabel && (
+                <p className="text-[11px] font-bold text-doraemon-blue">{locationLabel}</p>
+              )
             )}
           </BaseCard>
 
@@ -352,6 +359,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
 
       <RandomResultModal
         candidate={pickedResult}
+        userCoords={userCoords}
         onClose={() => setPickedResult(null)}
         onRetry={handleRetry}
         onOpenDetail={onOpenDetail}
