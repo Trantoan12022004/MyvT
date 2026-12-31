@@ -22,3 +22,49 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Thanh trượt bán kính với nút kéo Chuông vàng Doraemon */
+.bell-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #0096E6 0%, #FF6B9D 100%);
+  outline: none;
+}
+
+.bell-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background-color: #FFD54F;
+  background-image: url('/assets/doraemon/golden-bell.png');
+  background-size: 26px 26px;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 3px 10px rgba(29, 53, 87, 0.25);
+  cursor: pointer;
+}
+
+.bell-slider::-moz-range-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background-color: #FFD54F;
+  background-image: url('/assets/doraemon/golden-bell.png');
+  background-size: 26px 26px;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 3px 10px rgba(29, 53, 87, 0.25);
+  cursor: pointer;
+}
+
+/* Tùy chỉnh bản đồ Leaflet hợp với giao diện mobile Doraemon */
+.leaflet-container {
+  font-family: 'Nunito', system-ui, sans-serif;
+  z-index: 10;
+}

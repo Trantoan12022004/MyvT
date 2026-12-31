@@ -1,0 +1,661 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  Crosshair,
+  Link2,
+  Loader2,
+  MapPin,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { BaseButton, BaseChip, BaseModal } from '@/base';
+import { useSession } from '@/context/SessionContext';
+import { useSpots } from '@/context/SpotsContext';
+import { apiClient, GeocodeResult } from '@/services/apiClient';
+import { detectFoodCategory, resolveSpotImage } from '@/services/imageFallback';
+import { Dish, FoodCategory, Spot, SpotStatus } from '@/types/models';
+import { compressImageToWebP } from '@/utils/imageCompressor';
+import { GeoPoint, parseGoogleMapsCoords } from '@/utils/radiusRandomizer';
+import { FOOD_CATEGORIES } from '@/values/categories';
+import { STRINGS } from '@/values/strings';
+
+interface AddTikTokModalProps {
+  open: boolean;
+  initialSpot?: Spot | null;
+  initialTikTokUrl?: string;
+  userCoords: GeoPoint;
+  onClose: () => void;
+  onSaved?: (spot: Spot) => void;
+}
+
+interface DraftDish {
+  id: string;
+  name: string;
+  priceText: string;
+  note: string;
+  rating: number;
+  tried: boolean;
+  createdAt: number;
+}
+
+function createId(): string {
+  return typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+// 02 · Modal Thêm / Chỉnh sửa quán ăn từ link TikTok (Rút Túi thần kỳ)
+export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
+  open,
+  initialSpot = null,
+  initialTikTokUrl = '',
+  userCoords,
+  onClose,
+  onSaved,
+}) => {
+  const { session } = useSession();
+  const { saveSpot } = useSpots();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [tiktokUrl, setTiktokUrl] = useState('');
+  const [tiktokAuthor, setTiktokAuthor] = useState('');
+  const [tiktokCaption, setTiktokCaption] = useState('');
+  const [tiktokThumbnail, setTiktokThumbnail] = useState('');
+  const [customPhoto, setCustomPhoto] = useState('');
+
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<FoodCategory>('noodle');
+  const [status, setStatus] = useState<SpotStatus>('wishlist');
+  const [priceRange, setPriceRange] = useState('');
+  const [address, setAddress] = useState('');
+  const [lat, setLat] = useState<number | null>(null);
+  const [lng, setLng] = useState<number | null>(null);
+  const [tagsText, setTagsText] = useState('');
+  const [dishes, setDishes] = useState<DraftDish[]>([]);
+
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [extractNotice, setExtractNotice] = useState('');
+  const [isGeocoding, setIsGeocoding] = useState(false);
+  const [geoSuggestions, setGeoSuggestions] = useState<GeocodeResult[]>([]);
+  const [geoError, setGeoError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Nạp lại form mỗi khi mở modal cho quán mới hoặc sửa quán cũ
+  useEffect(() => {
+    if (!open) return;
+
+    if (initialSpot) {
+      setTiktokUrl(initialSpot.tiktokUrl);
+      setTiktokAuthor(initialSpot.tiktokAuthor);
+      setTiktokCaption(initialSpot.tiktokCaption);
+      setTiktokThumbnail(initialSpot.tiktokThumbnail);
+      setCustomPhoto(initialSpot.customPhoto);
+      setName(initialSpot.name);
+      setCategory(initialSpot.category);
+      setStatus(initialSpot.status);
+      setPriceRange(initialSpot.priceRange);
+      setAddress(initialSpot.address);
+      setLat(initialSpot.lat);
+      setLng(initialSpot.lng);
+      setTagsText(initialSpot.tags.join(', '));
+      setDishes(
+        initialSpot.dishes.map((d) => ({
+          id: d.id,
+          name: d.name,
+          priceText: d.priceVnd ? String(d.priceVnd) : '',
+          note: d.note,
+          rating: d.rating,
+          tried: d.tried,
+          createdAt: d.createdAt,
+        }))
+      );
+    } else {
+      setTiktokUrl(initialTikTokUrl);
+      setTiktokAuthor('');
+      setTiktokCaption('');
+      setTiktokThumbnail('');
+      setCustomPhoto('');
+      setName('');
+      setCategory('noodle');
+      setStatus('wishlist');
+      setPriceRange('');
+      setAddress('');
+      setLat(null);
+      setLng(null);
+      setTagsText('');
+      setDishes([]);
+    }
+
+    setExtractNotice('');
+    setGeoSuggestions([]);
+    setGeoError('');
+    setFormError('');
+  }, [open, initialSpot, initialTikTokUrl]);
+
+  const previewImg = resolveSpotImage({ customPhoto, tiktokThumbnail, category });
+
+  const handleExtractTikTok = async () => {
+    const rawUrl = tiktokUrl.trim();
+    if (!rawUrl || !session?.roomKey) return;
+
+    setIsExtracting(true);
+    setExtractNotice('');
+    try {
+      const data = await apiClient.extractTikTok(session.roomKey, rawUrl);
+      setTiktokUrl(data.resolvedUrl || rawUrl);
+      setTiktokAuthor(data.authorName || '');
+      setTiktokCaption(data.caption || '');
+      setTiktokThumbnail(data.thumbnailUrl || '');
+
+      if (!name.trim() && data.suggestedName) {
+        setName(data.suggestedName);
+      }
+      if (!priceRange.trim() && data.suggestedPriceRange) {
+        setPriceRange(data.suggestedPriceRange);
+      }
+      const detected = detectFoodCategory(`${data.suggestedName} ${data.caption}`);
+      if (detected !== 'other') {
+        setCategory(detected);
+      }
+      setExtractNotice(STRINGS.addModal.extractSuccess);
+    } catch {
+      setExtractNotice(STRINGS.addModal.extractFallbackHint);
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleAddressChange = (value: string) => {
+    setAddress(value);
+    setGeoError('');
+    // Nếu người dùng dán trực tiếp link Google Maps -> tự tách lat/lng ngay
+    const parsed = parseGoogleMapsCoords(value);
+    if (parsed) {
+      setLat(parsed.lat);
+      setLng(parsed.lng);
+      setGeoSuggestions([]);
+    }
+  };
+
+  const handleGeocode = async () => {
+    const query = address.trim();
+    if (!query || !session?.roomKey) return;
+
+    const directCoords = parseGoogleMapsCoords(query);
+    if (directCoords) {
+      setLat(directCoords.lat);
+      setLng(directCoords.lng);
+      return;
+    }
+
+    setIsGeocoding(true);
+    setGeoError('');
+    try {
+      const { results } = await apiClient.geocodeAddress(session.roomKey, query);
+      if (results.length === 0) {
+        setGeoError(STRINGS.addModal.geocodeEmpty);
+      } else if (results.length === 1) {
+        setAddress(results[0].displayName);
+        setLat(results[0].lat);
+        setLng(results[0].lng);
+        setGeoSuggestions([]);
+      } else {
+        setGeoSuggestions(results);
+      }
+    } catch {
+      setGeoError(STRINGS.addModal.geocodeEmpty);
+    } finally {
+      setIsGeocoding(false);
+    }
+  };
+
+  const handleUseCurrentGps = () => {
+    setLat(userCoords.lat);
+    setLng(userCoords.lng);
+    setGeoSuggestions([]);
+    setGeoError('');
+  };
+
+  const handlePickPhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageToWebP(file);
+      setCustomPhoto(compressed);
+    } catch {
+      // Bỏ qua nếu ảnh không đọc được
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const handleAddDishRow = () => {
+    setDishes((prev) => [
+      ...prev,
+      {
+        id: createId(),
+        name: '',
+        priceText: '',
+        note: '',
+        rating: 0,
+        tried: status === 'visited',
+        createdAt: Date.now(),
+      },
+    ]);
+  };
+
+  const handleUpdateDishRow = (id: string, patch: Partial<DraftDish>) => {
+    setDishes((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  };
+
+  const handleRemoveDishRow = (id: string) => {
+    setDishes((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setFormError(STRINGS.addModal.spotNameRequired);
+      return;
+    }
+
+    setIsSaving(true);
+    setFormError('');
+
+    const now = Date.now();
+    const spotId = initialSpot?.id ?? createId();
+
+    const cleanedDishes: Dish[] = dishes
+      .filter((d) => d.name.trim().length > 0)
+      .map((d) => {
+        const numericPrice = Number(d.priceText.replace(/[^\d]/g, ''));
+        return {
+          id: d.id,
+          spotId,
+          name: d.name.trim(),
+          priceVnd: numericPrice > 0 ? numericPrice : undefined,
+          note: d.note.trim(),
+          rating: d.rating,
+          tried: d.tried,
+          createdAt: d.createdAt,
+        };
+      });
+
+    const tags = tagsText
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const nextSpot: Spot = {
+      id: spotId,
+      name: trimmedName,
+      address: address.trim(),
+      lat,
+      lng,
+      category,
+      status,
+      priceRange: priceRange.trim(),
+      tiktokUrl: tiktokUrl.trim(),
+      tiktokAuthor: tiktokAuthor.trim(),
+      tiktokCaption: tiktokCaption.trim(),
+      tiktokThumbnail: tiktokThumbnail.trim(),
+      customPhoto,
+      overallRating: initialSpot?.overallRating ?? 0,
+      tags,
+      addedBy: initialSpot?.addedBy || session?.displayName || '',
+      lastEatenAt:
+        status === 'visited' ? initialSpot?.lastEatenAt ?? now : null,
+      createdAt: initialSpot?.createdAt ?? now,
+      updatedAt: now,
+      dishes: cleanedDishes,
+    };
+
+    try {
+      const saved = await saveSpot(nextSpot);
+      onSaved?.(saved);
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <BaseModal
+      open={open}
+      title={initialSpot ? STRINGS.addModal.editTitle : STRINGS.addModal.createTitle}
+      onClose={onClose}
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        {/* Khu vực dán link TikTok + nút tự lấy metadata */}
+        <div className="p-3 rounded-2xl bg-doraemon-tiktok/5 border border-doraemon-border space-y-2">
+          <label className="block text-xs font-extrabold text-doraemon-ink">
+            {STRINGS.addModal.tiktokUrlLabel}
+          </label>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Link2 className="w-4 h-4 text-doraemon-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="url"
+                value={tiktokUrl}
+                onChange={(e) => setTiktokUrl(e.target.value)}
+                placeholder={STRINGS.addModal.tiktokUrlPlaceholder}
+                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-doraemon-border focus:border-doraemon-blue focus:outline-none text-xs font-semibold"
+              />
+            </div>
+            <BaseButton
+              type="button"
+              variant="dark"
+              size="sm"
+              disabled={!tiktokUrl.trim() || isExtracting}
+              onClick={() => void handleExtractTikTok()}
+              leftIcon={
+                isExtracting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : undefined
+              }
+            >
+              {isExtracting ? STRINGS.addModal.extractingBtn : STRINGS.addModal.extractBtn}
+            </BaseButton>
+          </div>
+          {extractNotice && (
+            <p className="text-[11px] font-bold text-doraemon-blue leading-snug">{extractNotice}</p>
+          )}
+        </div>
+
+        {/* Ảnh xem trước 3 tầng + nút chụp/chọn ảnh WebP */}
+        <div className="flex items-center gap-3">
+          <img
+            src={previewImg.src}
+            alt={name || STRINGS.app.name}
+            className="w-20 h-20 rounded-2xl object-cover border border-doraemon-border bg-doraemon-blue-soft shrink-0"
+          />
+          <div className="flex-1 space-y-1.5">
+            <p className="text-xs font-extrabold text-doraemon-ink">
+              {STRINGS.addModal.photoLabel}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePickPhoto(e)}
+                className="hidden"
+              />
+              <BaseButton
+                type="button"
+                variant="outline"
+                size="sm"
+                leftIcon={<Camera className="w-3.5 h-3.5" />}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {STRINGS.addModal.photoChooseBtn}
+              </BaseButton>
+              {customPhoto && (
+                <BaseButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCustomPhoto('')}
+                >
+                  {STRINGS.addModal.photoRemoveBtn}
+                </BaseButton>
+              )}
+            </div>
+            <p className="text-[11px] text-doraemon-muted leading-tight">
+              {STRINGS.addModal.photoHint}
+            </p>
+          </div>
+        </div>
+
+        {/* Tên quán */}
+        <div>
+          <label className="block text-xs font-extrabold text-doraemon-ink mb-1">
+            {STRINGS.addModal.spotNameLabel}
+          </label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setName(nextVal);
+              const detected = detectFoodCategory(nextVal);
+              if (detected !== 'other') {
+                setCategory(detected);
+              }
+            }}
+            placeholder={STRINGS.addModal.spotNamePlaceholder}
+            className="w-full h-11 px-3.5 rounded-2xl bg-white border border-doraemon-border focus:border-doraemon-blue focus:outline-none text-sm font-bold"
+          />
+        </div>
+
+        {/* Nhóm món ăn */}
+        <div>
+          <label className="block text-xs font-extrabold text-doraemon-ink mb-1.5">
+            {STRINGS.addModal.categoryLabel}
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            {FOOD_CATEGORIES.map((item) => (
+              <BaseChip
+                key={item.id}
+                active={category === item.id}
+                onClick={() => setCategory(item.id)}
+              >
+                {item.label}
+              </BaseChip>
+            ))}
+          </div>
+        </div>
+
+        {/* Trạng thái & Tầm giá */}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-extrabold text-doraemon-ink mb-1">
+              {STRINGS.addModal.statusLabel}
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <BaseChip
+                tone="pink"
+                active={status === 'wishlist'}
+                onClick={() => setStatus('wishlist')}
+                className="justify-center"
+              >
+                {STRINGS.badges.wishlist}
+              </BaseChip>
+              <BaseChip
+                tone="green"
+                active={status === 'visited'}
+                onClick={() => setStatus('visited')}
+                className="justify-center"
+              >
+                {STRINGS.badges.visited}
+              </BaseChip>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-extrabold text-doraemon-ink mb-1">
+              {STRINGS.addModal.priceRangeLabel}
+            </label>
+            <input
+              type="text"
+              value={priceRange}
+              onChange={(e) => setPriceRange(e.target.value)}
+              placeholder={STRINGS.addModal.priceRangePlaceholder}
+              className="w-full h-9 px-3 rounded-xl bg-white border border-doraemon-border focus:border-doraemon-blue focus:outline-none text-xs font-bold"
+            />
+          </div>
+        </div>
+
+        {/* Địa chỉ & Tọa độ GPS */}
+        <div className="space-y-2">
+          <label className="block text-xs font-extrabold text-doraemon-ink">
+            {STRINGS.addModal.addressLabel}
+          </label>
+          <div className="relative">
+            <MapPin className="w-4 h-4 text-doraemon-blue absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => handleAddressChange(e.target.value)}
+              placeholder={STRINGS.addModal.addressPlaceholder}
+              className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-doraemon-border focus:border-doraemon-blue focus:outline-none text-xs font-semibold"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <BaseButton
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!address.trim() || isGeocoding}
+              onClick={() => void handleGeocode()}
+              leftIcon={
+                isGeocoding ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Search className="w-3.5 h-3.5" />
+                )
+              }
+            >
+              {STRINGS.addModal.geocodeBtn}
+            </BaseButton>
+            <BaseButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleUseCurrentGps}
+              leftIcon={<Crosshair className="w-3.5 h-3.5 text-doraemon-blue" />}
+            >
+              {STRINGS.addModal.useGpsBtn}
+            </BaseButton>
+          </div>
+
+          {lat !== null && lng !== null && (
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-doraemon-green-soft text-doraemon-green text-[11px] font-extrabold">
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {STRINGS.addModal.coordsReadyPrefix}: {lat.toFixed(4)}, {lng.toFixed(4)}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLat(null);
+                  setLng(null);
+                }}
+                aria-label={STRINGS.addModal.coordsCleared}
+                className="text-doraemon-muted hover:text-doraemon-red"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {geoSuggestions.length > 0 && (
+            <div className="rounded-xl bg-white border border-doraemon-border divide-y divide-doraemon-border overflow-hidden">
+              {geoSuggestions.map((place, idx) => (
+                <button
+                  key={`${place.lat}-${place.lng}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setAddress(place.displayName);
+                    setLat(place.lat);
+                    setLng(place.lng);
+                    setGeoSuggestions([]);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs font-semibold hover:bg-doraemon-blue-soft transition-colors"
+                >
+                  {place.displayName}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {geoError && <p className="text-[11px] font-bold text-doraemon-red">{geoError}</p>}
+        </div>
+
+        {/* Danh sách các món ăn nên thử tại quán */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-extrabold text-doraemon-ink">
+              {STRINGS.addModal.dishesLabel}
+            </label>
+            <button
+              type="button"
+              onClick={handleAddDishRow}
+              className="inline-flex items-center gap-1 text-xs font-extrabold text-doraemon-blue"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{STRINGS.addModal.addDishBtn}</span>
+            </button>
+          </div>
+
+          {dishes.map((dish) => (
+            <div
+              key={dish.id}
+              className="p-2.5 rounded-2xl bg-white border border-doraemon-border space-y-2"
+            >
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={dish.name}
+                  onChange={(e) => handleUpdateDishRow(dish.id, { name: e.target.value })}
+                  placeholder={STRINGS.addModal.dishNamePlaceholder}
+                  className="flex-1 h-9 px-2.5 rounded-xl bg-doraemon-cream border border-doraemon-border text-xs font-bold focus:outline-none focus:border-doraemon-blue"
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={dish.priceText}
+                  onChange={(e) => handleUpdateDishRow(dish.id, { priceText: e.target.value })}
+                  placeholder={STRINGS.addModal.dishPricePlaceholder}
+                  className="w-24 h-9 px-2.5 rounded-xl bg-doraemon-cream border border-doraemon-border text-xs font-bold focus:outline-none focus:border-doraemon-blue"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleRemoveDishRow(dish.id)}
+                  className="w-9 h-9 rounded-xl bg-red-50 text-doraemon-red flex items-center justify-center shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <input
+                type="text"
+                value={dish.note}
+                onChange={(e) => handleUpdateDishRow(dish.id, { note: e.target.value })}
+                placeholder={STRINGS.addModal.dishNotePlaceholder}
+                className="w-full h-8 px-2.5 rounded-xl bg-doraemon-cream border border-doraemon-border text-[11px] font-semibold focus:outline-none focus:border-doraemon-blue"
+              />
+            </div>
+          ))}
+        </div>
+
+        {/* Tags */}
+        <div>
+          <label className="block text-xs font-extrabold text-doraemon-ink mb-1">
+            {STRINGS.addModal.tagsLabel}
+          </label>
+          <input
+            type="text"
+            value={tagsText}
+            onChange={(e) => setTagsText(e.target.value)}
+            placeholder={STRINGS.addModal.tagsPlaceholder}
+            className="w-full h-10 px-3.5 rounded-xl bg-white border border-doraemon-border focus:border-doraemon-blue focus:outline-none text-xs font-semibold"
+          />
+        </div>
+
+        {formError && (
+          <p className="text-xs font-bold text-doraemon-red bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+            {formError}
+          </p>
+        )}
+
+        <BaseButton type="submit" variant="primary" size="lg" fullWidth disabled={isSaving}>
+          {initialSpot ? STRINGS.addModal.saveEditBtn : STRINGS.addModal.saveCreateBtn}
+        </BaseButton>
+      </form>
+    </BaseModal>
+  );
+};
