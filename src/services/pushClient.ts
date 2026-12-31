@@ -14,6 +14,14 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   return output;
 }
 
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 export function isWebPushSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -23,16 +31,58 @@ export function isWebPushSupported(): boolean {
   );
 }
 
+// Đảm bảo Service Worker đã đăng ký, cập nhật bản mới nhất và không bị treo vô hạn
+async function getActiveSwRegistration(): Promise<ServiceWorkerRegistration> {
+  let reg = await navigator.serviceWorker.getRegistration('/');
+  if (!reg) {
+    reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  } else {
+    void reg.update().catch(() => undefined);
+  }
+
+  const ready = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<ServiceWorkerRegistration>((_, reject) =>
+      window.setTimeout(() => reject(new Error('Service Worker kích hoạt quá lâu')), 8000)
+    ),
+  ]);
+
+  return ready;
+}
+
 export async function getPushState(): Promise<PushState> {
   if (!isWebPushSupported()) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
 
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await getActiveSwRegistration();
     const sub = await reg.pushManager.getSubscription();
     return sub ? 'subscribed' : 'unsubscribed';
   } catch {
     return 'unsubscribed';
+  }
+}
+
+// Tự đồng bộ lại subscription hiện có lên D1 mỗi khi mở app (tránh mất kết nối sau khi đổi máy/cập nhật SW)
+export async function syncExistingPushSubscription(userName: string): Promise<void> {
+  if (!isWebPushSupported() || Notification.permission !== 'granted') return;
+  try {
+    const reg = await getActiveSwRegistration();
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return;
+    const json = sub.toJSON();
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
+    await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        endpoint: json.endpoint,
+        keys: json.keys,
+        userName,
+      }),
+    });
+  } catch {
+    // Bỏ qua lỗi mạng nền
   }
 }
 
@@ -49,13 +99,24 @@ export async function enablePushNotifications(userName: string): Promise<PushSta
     throw new Error('Máy chủ chưa bật khóa thông báo VAPID');
   }
   const { publicKey } = (await keyRes.json()) as { publicKey: string };
+  const expectedKeyBytes = base64UrlToUint8Array(publicKey);
 
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await getActiveSwRegistration();
   let subscription = await reg.pushManager.getSubscription();
+
+  // Nếu subscription cũ đang dùng khóa VAPID khác -> hủy và đăng ký mới
+  if (subscription?.options?.applicationServerKey) {
+    const currentKey = new Uint8Array(subscription.options.applicationServerKey);
+    if (!uint8ArraysEqual(currentKey, expectedKeyBytes)) {
+      await subscription.unsubscribe().catch(() => undefined);
+      subscription = null;
+    }
+  }
+
   if (!subscription) {
     subscription = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: base64UrlToUint8Array(publicKey),
+      applicationServerKey: expectedKeyBytes,
     });
   }
 
@@ -81,7 +142,7 @@ export async function disablePushNotifications(): Promise<PushState> {
   if (!isWebPushSupported()) return 'unsupported';
 
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await getActiveSwRegistration();
     const sub = await reg.pushManager.getSubscription();
     if (sub) {
       await fetch('/api/push/subscribe', {
@@ -99,6 +160,8 @@ export async function disablePushNotifications(): Promise<PushState> {
 }
 
 export async function sendTestPush(userName: string): Promise<{ sent: number; failed: number }> {
+  // Đảm bảo thiết bị hiện tại đã đồng bộ subscription mới nhất trước khi gửi thử
+  await syncExistingPushSubscription(userName);
   const res = await fetch('/api/push/test', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

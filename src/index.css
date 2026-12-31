@@ -6,8 +6,8 @@
   html,
   body {
     font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #FFFDF7;
-    color: #1D3557;
+    background-color: #F7F9FC;
+    color: #0F172A;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
   }

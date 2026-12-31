@@ -120,6 +120,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
           </h1>
           <p className="text-xs font-bold text-doraemon-muted truncate">
             {STRINGS.domains.hangout} • {hangoutSpots.length} {STRINGS.app.hangoutCountSuffix}
+            {locationLabel ? ` • ${locationLabel}` : ''}
           </p>
         </div>
       </div>
@@ -154,10 +155,10 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
     <>
       <BaseScreenLayout header={headerNode}>
         <div className="space-y-3.5 mt-1">
-          {/* Thẻ Hero Mở Cánh Cửa Thần Kỳ 3D (Đi chơi) */}
-          <div className="rounded-3xl bg-gradient-to-br from-[#FF6B9D] to-[#D6336C] text-white p-4 shadow-lg space-y-3">
+          {/* Thẻ Hero Mở Cánh Cửa Thần Kỳ 3D chuẩn 60-30-10 (1 màu nhấn Hồng Cánh Cửa + nút trắng tinh) */}
+          <div className="rounded-3xl bg-doraemon-pink text-white p-4 shadow-comic-pink space-y-3">
             <div className="flex items-center gap-3">
-              <div className="w-16 h-16 rounded-2xl bg-white/95 p-1.5 shadow-md shrink-0 flex items-center justify-center">
+              <div className="w-14 h-14 rounded-2xl bg-white p-1.5 shadow-sm shrink-0 flex items-center justify-center">
                 <img
                   src={DORAEMON_ASSETS.anywhereDoor}
                   alt={STRINGS.tabs.random}
@@ -186,7 +187,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
                     type="button"
                     onClick={() => setRadiusKm(preset)}
                     className={`px-3 py-1 rounded-full text-[11px] font-extrabold shrink-0 transition-all ${
-                      isActive ? 'bg-white text-[#D6336C] shadow-sm' : 'bg-white/20 text-white'
+                      isActive ? 'bg-white text-doraemon-pink shadow-sm' : 'bg-white/20 text-white'
                     }`}
                   >
                     {label}
@@ -195,15 +196,11 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               })}
             </div>
 
-            {locationLabel && (
-              <p className="text-[11px] font-bold text-[#FEF08A]">📍 {locationLabel}</p>
-            )}
-
             {doorCandidates.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setIsDoorModalOpen(true)}
-                className="w-full py-3.5 px-4 rounded-2xl bg-[#FFD54F] text-[#2B103A] text-sm font-black shadow-md flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                className="w-full py-3 px-4 rounded-2xl bg-white text-doraemon-pink text-sm font-black shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>
@@ -223,7 +220,7 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenAddHangout()}
-                className="w-full py-3 px-4 rounded-2xl bg-white text-[#D6336C] text-xs font-black flex items-center justify-center gap-1.5 shadow-sm"
+                className="w-full py-3 px-4 rounded-2xl bg-white text-doraemon-pink text-xs font-black flex items-center justify-center gap-1.5 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
                 <span>{STRINGS.random.addHangoutBtn}</span>

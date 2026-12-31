@@ -49,7 +49,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const statements = buildUpsertSpotStatements(env.DB, payload, nowMs);
     await env.DB.batch(statements);
 
-    // Nếu là quán / điểm chơi mới thêm -> bắn Web Push ngầm tới điện thoại của 2 bạn
+    // Nếu là quán / điểm chơi mới thêm -> gửi Web Push trực tiếp (timeout an toàn 5s) tới máy 2 người
+    let pushSent = 0;
     if (!existing) {
       const actor = payload.addedBy?.trim() || 'Túi thần kỳ';
       const isHangout = payload.domain === 'hangout';
@@ -60,19 +61,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         payload.address?.trim() || '',
       ].filter(Boolean);
 
-      waitUntil(
-        broadcastWebPush(env, {
-          title: isHangout
-            ? `MyvT • ${actor} vừa lưu điểm đi chơi mới! 🎡`
-            : `MyvT • ${actor} vừa thêm quán ăn mới! 🍜`,
-          body: bodyParts.join(' • '),
-          url: '/',
-          tag: `spot-${payload.id}`,
-        })
-      );
+      const pushPromise = broadcastWebPush(env, {
+        title: isHangout
+          ? `MyvT • ${actor} vừa lưu điểm đi chơi mới`
+          : `MyvT • ${actor} vừa thêm quán ăn mới`,
+        body: bodyParts.join(' • '),
+        url: '/',
+        tag: `spot-${payload.id}-${nowMs}`,
+      });
+      waitUntil(pushPromise);
+      try {
+        const res = await Promise.race([
+          pushPromise,
+          new Promise<{ sent: number; failed: number }>((resolve) =>
+            setTimeout(() => resolve({ sent: 0, failed: 0 }), 4500)
+          ),
+        ]);
+        pushSent = res.sent;
+      } catch {
+        // Không làm lỗi thao tác lưu quán
+      }
     }
 
-    return jsonResponse({ ok: true, id: payload.id, updatedAt: payload.updatedAt }, 201);
+    return jsonResponse(
+      { ok: true, id: payload.id, updatedAt: payload.updatedAt, pushSent },
+      201
+    );
   } catch {
     return errorResponse('Không thể lưu quán ăn vào cơ sở dữ liệu', 500);
   }

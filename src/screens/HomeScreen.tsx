@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   Bell,
+  ChevronRight,
   Link2,
   MapPin,
   RefreshCw,
@@ -280,11 +281,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     <>
       <BaseScreenLayout header={headerNode}>
         <div className="space-y-3.5 mt-1">
-          {/* Banner nhắc bật thông báo đẩy khi có quán / điểm chơi mới */}
+          {/* Banner nhắc bật thông báo đẩy chuẩn 60-30-10 trắng tinh gọn */}
           {pushState === 'unsubscribed' && !hidePushBanner && (
-            <div className="rounded-2xl bg-doraemon-yellow-soft border border-doraemon-yellow px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+            <div className="rounded-2xl bg-white border border-doraemon-border shadow-card px-3.5 py-2.5 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Bell className="w-4 h-4 text-doraemon-dorayaki shrink-0" />
+                <div className="w-8 h-8 rounded-xl bg-doraemon-blue-soft flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4 text-doraemon-blue" />
+                </div>
                 <div className="min-w-0">
                   <p className="text-xs font-extrabold text-doraemon-ink truncate">
                     {STRINGS.home.pushBannerTitle}
@@ -297,7 +300,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <div className="flex items-center gap-1 shrink-0">
                 <BaseButton
                   type="button"
-                  variant="yellow"
+                  variant="primary"
                   size="sm"
                   onClick={() => void handleEnablePushQuick()}
                 >
@@ -315,11 +318,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           )}
 
-          {/* Thẻ Rút Túi Thần Kỳ 4D (Random món ăn với hiệu ứng anime 4 nhịp chuẩn Figma 24:216) */}
-          <div className="rounded-3xl bg-gradient-to-br from-[#0096E6] to-[#0072B5] text-white p-4 shadow-comic-blue space-y-3">
+          {/* Thẻ Rút Túi Thần Kỳ 4D chuẩn 60-30-10 (1 màu nhấn Xanh Doraemon + nút trắng tinh) */}
+          <div className="rounded-3xl bg-doraemon-blue text-white p-4 shadow-comic-blue space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-14 h-14 rounded-2xl bg-white/95 p-1.5 shadow-md shrink-0 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-2xl bg-white p-1.5 shadow-sm shrink-0 flex items-center justify-center">
                   <img
                     src={DORAEMON_ASSETS.pocket4d}
                     alt={STRINGS.tabs.home}
@@ -343,14 +346,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </button>
             </div>
 
-            {/* Hàng chip chọn nhanh loại bữa (Món chính / Tráng miệng & Ăn vặt / Đồ uống) */}
+            {/* Hàng chip chọn nhanh loại bữa (bỏ emoji rối mắt) */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {(
                 [
                   ['all', STRINGS.pocketFilter.mealAll],
-                  ['main', `🍜 ${STRINGS.pocketFilter.mealMain}`],
-                  ['snack', `🍧 ${STRINGS.pocketFilter.mealDessertSnack}`],
-                  ['drink', `🧋 ${STRINGS.pocketFilter.mealDrink}`],
+                  ['main', STRINGS.pocketFilter.mealMain],
+                  ['snack', STRINGS.pocketFilter.mealDessertSnack],
+                  ['drink', STRINGS.pocketFilter.mealDrink],
                 ] as Array<[Exclude<MealPresetKey, 'custom'>, string]>
               ).map(([presetKey, label]) => {
                 const isActive = activeMealPreset === presetKey;
@@ -360,7 +363,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     type="button"
                     onClick={() => applyQuickMealPreset(presetKey)}
                     className={`px-3 py-1 rounded-full text-[11px] font-extrabold shrink-0 transition-all ${
-                      isActive ? 'bg-white text-[#0072B5] shadow-sm' : 'bg-white/20 text-white'
+                      isActive ? 'bg-white text-doraemon-blue-dark shadow-sm' : 'bg-white/20 text-white'
                     }`}
                   >
                     {label}
@@ -369,74 +372,61 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               })}
             </div>
 
-            {/* Thanh tóm tắt bán kính + nút mở Bộ lọc chi tiết */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-[#FEF08A] truncate">
-                📍 {activeFilterSummary}
-              </span>
+            {/* Hàng hành động: Bộ lọc + Rút Túi 4D (chuẩn Figma 01) */}
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIsPocketFilterOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-extrabold shrink-0 active:scale-95"
+                className="py-2.5 px-3 rounded-2xl bg-white/20 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 active:scale-95"
               >
-                <SlidersHorizontal className="w-3 h-3" />
-                <span>{STRINGS.pocketFilter.filterBtn}</span>
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="max-w-[118px] truncate">{activeFilterSummary}</span>
               </button>
-            </div>
 
-            {pocketCandidates.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setIsPocketModalOpen(true)}
-                className="w-full py-3 px-4 rounded-2xl bg-[#FFD54F] text-[#1D3557] text-sm font-black shadow-md flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>
-                  {STRINGS.home.pocketHeroBtn} ({pocketCandidates.length}{' '}
-                  {pocketFilter.mode === 'dish'
-                    ? STRINGS.home.dishCountLabel
-                    : STRINGS.app.spotCountSuffix}
-                  )
-                </span>
-              </button>
-            ) : foodSpots.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setIsPocketFilterOpen(true)}
-                className="w-full py-2.5 px-4 rounded-2xl bg-white/20 text-[#FEF08A] text-xs font-extrabold"
-              >
-                {STRINGS.pocketFilter.zeroMatchHint}
-              </button>
-            ) : (
-              <p className="text-[11px] font-bold text-[#FEF08A] text-center">
-                {STRINGS.home.pocketEmptyHint}
-              </p>
-            )}
+              {pocketCandidates.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setIsPocketModalOpen(true)}
+                  className="flex-1 py-2.5 px-3.5 rounded-2xl bg-white text-doraemon-blue-dark text-xs font-black shadow-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-doraemon-blue shrink-0" />
+                  <span className="truncate">
+                    {STRINGS.home.pocketHeroBtn} ({pocketCandidates.length})
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsPocketFilterOpen(true)}
+                  className="flex-1 py-2.5 px-3 rounded-2xl bg-white/20 text-white text-xs font-extrabold truncate"
+                >
+                  {STRINGS.pocketFilter.filterBtn}
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Lối tắt AI đọc mọi link (TikTok, Threads, Facebook, Maps...) */}
+          {/* Lối tắt AI đọc mọi link — nền trắng sạch tinh gọn (chuẩn Figma 01) */}
           <div
             onClick={() => onOpenAddWithUrl(clipboardUrl || undefined)}
-            className="cursor-pointer rounded-3xl bg-doraemon-tiktok text-white p-3.5 flex items-center justify-between gap-3 shadow-comic active:scale-[0.99] transition-transform"
+            className="cursor-pointer rounded-2xl bg-white border border-doraemon-border shadow-card px-3.5 py-3 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
-                <Link2 className="w-5 h-5 text-[#25F4EE]" />
+              <div className="w-9 h-9 rounded-xl bg-doraemon-blue-soft flex items-center justify-center shrink-0">
+                <Link2 className="w-4 h-4 text-doraemon-blue" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-extrabold text-[#25F4EE] truncate">
+                <p className="text-xs font-extrabold text-doraemon-ink truncate">
                   {clipboardUrl
                     ? STRINGS.home.clipboardDetectedTitle
                     : STRINGS.home.quickTikTokTitle}
                 </p>
-                <p className="text-[11px] text-white/80 truncate mt-0.5">
+                <p className="text-[11px] text-doraemon-muted truncate mt-0.5">
                   {clipboardUrl || STRINGS.home.quickTikTokSubtitle}
                 </p>
               </div>
             </div>
-            <span className="px-3 py-1.5 rounded-xl bg-doraemon-pink text-white text-xs font-extrabold shrink-0">
-              {clipboardUrl ? STRINGS.home.clipboardSaveBtn : STRINGS.home.quickTikTokBtn}
-            </span>
+            <ChevronRight className="w-4 h-4 text-doraemon-muted shrink-0" />
           </div>
 
           {/* Thanh tìm kiếm tức thì 0ms */}

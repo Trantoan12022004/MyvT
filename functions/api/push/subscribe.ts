@@ -9,6 +9,25 @@ interface SubscribeBody {
   userName?: string;
 }
 
+// GET /api/push/subscribe — Kiểm tra danh sách thiết bị đang đăng ký nhận thông báo
+export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
+  try {
+    const res = await env.DB.prepare(
+      'SELECT user_name, updated_at FROM push_subscriptions ORDER BY updated_at DESC'
+    ).all();
+    const rows = (res.results ?? []) as Array<{ user_name?: string; updated_at?: number }>;
+    return jsonResponse({
+      count: rows.length,
+      devices: rows.map((r) => ({
+        userName: r.user_name || 'Thiết bị',
+        updatedAt: r.updated_at ?? 0,
+      })),
+    });
+  } catch {
+    return errorResponse('Không thể kiểm tra danh sách thiết bị', 500);
+  }
+};
+
 // POST /api/push/subscribe — Lưu đăng ký nhận thông báo của điện thoại vào Cloudflare D1
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   try {

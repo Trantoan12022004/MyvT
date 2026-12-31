@@ -335,6 +335,7 @@ export const STRINGS = {
     syncNowBtn: 'Đồng bộ ngay',
     syncingBtn: 'Đang đồng bộ...',
     pushSectionTitle: 'Thông báo món & điểm chơi mới (0đ)',
+    pushActiveBadge: 'Đang bật',
     pushEnabledDesc:
       'Đang bật — mỗi khi có quán ăn hoặc điểm đi chơi mới sẽ báo ngay về máy 2 bạn!',
     pushDisabledDesc:

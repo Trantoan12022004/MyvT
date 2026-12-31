@@ -5,7 +5,14 @@ declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
 };
 
-// Tự động kích hoạt phiên bản Service Worker mới ngay lập tức
+interface PushNotificationPayload {
+  title?: string;
+  body?: string;
+  url?: string;
+  tag?: string;
+}
+
+// 1. Tự động kích hoạt phiên bản Service Worker mới ngay lập tức
 self.addEventListener('install', () => {
   void self.skipWaiting();
 });
@@ -14,21 +21,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST);
-
-interface PushNotificationPayload {
-  title?: string;
-  body?: string;
-  url?: string;
-  tag?: string;
-}
-
-// Lắng nghe sự kiện Web Push khi người kia thêm quán hoặc món ăn mới
+// 2. Đăng ký lắng nghe Web Push ĐẦU TIÊN (trước Workbox) để không bao giờ bị lỗi cache chặn thông báo
 self.addEventListener('push', (event) => {
   let payload: PushNotificationPayload = {
-    title: 'MyvT — Có món ngon mới!',
-    body: 'Vào Túi thần kỳ xem quán mới thêm ngay nhé!',
+    title: 'MyvT — Có món hoặc điểm chơi mới!',
+    body: 'Mở Túi thần kỳ xem ngay nhé!',
     url: '/',
   };
 
@@ -41,18 +38,20 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title || 'MyvT', {
-      body: payload.body || '',
-      icon: '/assets/doraemon/pwa-icon-512.png',
-      badge: '/assets/doraemon/golden-bell.png',
-      tag: payload.tag || 'myvt-new-spot',
-      data: { url: payload.url || '/' },
-    })
-  );
+  const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
+    body: payload.body || '',
+    icon: '/assets/doraemon/pwa-icon-512.png',
+    badge: '/assets/doraemon/golden-bell.png',
+    tag: payload.tag || `myvt-${Date.now()}`,
+    renotify: true,
+    vibrate: [180, 80, 180],
+    data: { url: payload.url || '/' },
+  };
+
+  event.waitUntil(self.registration.showNotification(payload.title || 'MyvT', options));
 });
 
-// Bấm vào thông báo sẽ mở thẳng ứng dụng MyvT
+// 3. Bấm vào thông báo sẽ mở thẳng ứng dụng MyvT
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data as { url?: string } | undefined)?.url || '/';
@@ -68,3 +67,20 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
+
+// 4. Khử trùng manifest theo URL & bọc try/catch an toàn để không bao giờ gây crash Service Worker
+try {
+  cleanupOutdatedCaches();
+  const rawManifest = self.__WB_MANIFEST;
+  const dedupedMap = new Map<string, { url: string; revision: string | null }>();
+  for (const entry of rawManifest) {
+    const existing = dedupedMap.get(entry.url);
+    // Ưu tiên bản ghi có mã revision hash thay vì null
+    if (!existing || (!existing.revision && entry.revision)) {
+      dedupedMap.set(entry.url, entry);
+    }
+  }
+  precacheAndRoute(Array.from(dedupedMap.values()));
+} catch {
+  // Bỏ qua lỗi precache để Web Push vẫn hoạt động ổn định 100%
+}

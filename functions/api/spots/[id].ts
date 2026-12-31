@@ -41,6 +41,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, request, env, w
     const actor = payload.addedBy?.trim() || 'Túi thần kỳ';
     const isHangout = payload.domain === 'hangout';
 
+    let pushSent = 0;
+    let pushPromise: Promise<{ sent: number; failed: number }> | null = null;
+
     if (!existingSpot) {
       // Quán ăn hoặc điểm đi chơi hoàn toàn mới -> gửi thông báo tới máy 2 người
       const firstItem = nextDishes[0]?.name?.trim();
@@ -50,34 +53,45 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, request, env, w
         payload.address?.trim() || '',
       ].filter(Boolean);
 
-      waitUntil(
-        broadcastWebPush(env, {
-          title: isHangout
-            ? `MyvT • ${actor} vừa lưu điểm đi chơi mới! 🎡`
-            : `MyvT • ${actor} vừa thêm quán ăn mới! 🍜`,
-          body: bodyParts.join(' • '),
-          url: '/',
-          tag: `spot-${spotId}`,
-        })
-      );
+      pushPromise = broadcastWebPush(env, {
+        title: isHangout
+          ? `MyvT • ${actor} vừa lưu điểm đi chơi mới`
+          : `MyvT • ${actor} vừa thêm quán ăn mới`,
+        body: bodyParts.join(' • '),
+        url: '/',
+        tag: `spot-${spotId}-${nowMs}`,
+      });
     } else if (nextDishes.length > prevDishCount) {
       // Vừa thêm món / hoạt động mới vào địa điểm đã lưu -> gửi thông báo
       const newestItem = nextDishes[nextDishes.length - 1]?.name?.trim() || '';
-      waitUntil(
-        broadcastWebPush(env, {
-          title: isHangout
-            ? `MyvT • Có hoạt động mới tại ${payload.name}! 🎡`
-            : `MyvT • Có món mới tại ${payload.name}! 🍜`,
-          body: newestItem
-            ? `${newestItem}${payload.address ? ` • ${payload.address}` : ''}`
-            : payload.name,
-          url: '/',
-          tag: `dish-${spotId}`,
-        })
-      );
+      pushPromise = broadcastWebPush(env, {
+        title: isHangout
+          ? `MyvT • Có hoạt động mới tại ${payload.name}`
+          : `MyvT • Có món mới tại ${payload.name}`,
+        body: newestItem
+          ? `${newestItem}${payload.address ? ` • ${payload.address}` : ''}`
+          : payload.name,
+        url: '/',
+        tag: `dish-${spotId}-${nowMs}`,
+      });
     }
 
-    return jsonResponse({ ok: true, id: spotId, updatedAt: payload.updatedAt });
+    if (pushPromise) {
+      waitUntil(pushPromise);
+      try {
+        const res = await Promise.race([
+          pushPromise,
+          new Promise<{ sent: number; failed: number }>((resolve) =>
+            setTimeout(() => resolve({ sent: 0, failed: 0 }), 4500)
+          ),
+        ]);
+        pushSent = res.sent;
+      } catch {
+        // Không làm lỗi lưu quán
+      }
+    }
+
+    return jsonResponse({ ok: true, id: spotId, updatedAt: payload.updatedAt, pushSent });
   } catch {
     return errorResponse('Không thể cập nhật thông tin quán', 500);
   }

@@ -1,7 +1,7 @@
 import { Env, jsonResponse } from '../_types';
 import { broadcastWebPush } from '../_webPush';
 
-// POST /api/push/test — Gửi thông báo thử tới các điện thoại đã bật thông báo
+// POST /api/push/test — Gửi thông báo thử tới các điện thoại đã bật thông báo (dùng tag động để luôn kêu chuông & hiện banner)
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   let sender = 'MyvT';
   try {
@@ -12,10 +12,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const result = await broadcastWebPush(env, {
-    title: `MyvT • Thông báo thử từ ${sender}!`,
-    body: 'Chuông vàng Doraemon đã kết nối thành công — từ giờ có món mới sẽ báo ngay về máy 2 bạn!',
+    title: `MyvT • Thông báo thử từ ${sender}`,
+    body: 'Thông báo 2 máy đã kết nối thành công — từ giờ có quán ăn hoặc điểm đi chơi mới sẽ báo ngay!',
     url: '/',
-    tag: 'myvt-test',
+    tag: `myvt-test-${Date.now()}`,
   });
 
   return jsonResponse({ ok: true, ...result });

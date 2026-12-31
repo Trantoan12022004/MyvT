@@ -3,6 +3,7 @@ import { BottomTabBar } from '@/base';
 import { SessionProvider, useSession } from '@/context/SessionContext';
 import { SpotsProvider, useSpots } from '@/context/SpotsContext';
 import { useGeolocation } from '@/hooks/useGeolocation';
+import { syncExistingPushSubscription } from '@/services/pushClient';
 import { AddTikTokModal } from '@/screens/AddTikTokModal';
 import { DiaryScreen } from '@/screens/DiaryScreen';
 import { HomeScreen } from '@/screens/HomeScreen';
@@ -47,6 +48,12 @@ const MainApp: React.FC = () => {
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
+
+  // Tự đồng bộ lại đăng ký thông báo đẩy lên D1 mỗi khi mở app để đảm bảo 2 máy luôn nhận được tin mới
+  useEffect(() => {
+    if (!session?.displayName) return;
+    void syncExistingPushSubscription(session.displayName);
+  }, [session?.displayName]);
 
   if (!session) {
     return <RoomGateScreen />;

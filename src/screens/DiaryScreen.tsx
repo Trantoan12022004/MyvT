@@ -188,23 +188,23 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
   return (
     <BaseScreenLayout header={headerNode}>
       <div className="space-y-4 mt-1">
-        {/* 4 thẻ số liệu thống kê 2 lĩnh vực Ăn uống & Đi chơi */}
+        {/* 4 thẻ số liệu thống kê chuẩn 60-30-10 (nền trắng tinh, số nhấn màu) */}
         <div className="grid grid-cols-2 gap-2.5">
-          <BaseCard tone="blue" padding="sm" className="text-center">
+          <BaseCard padding="sm" className="text-center">
             <p className="text-2xl font-black text-doraemon-blue">{stats.foodCount}</p>
-            <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statTotalSpots}</p>
+            <p className="text-xs font-bold text-doraemon-muted">{STRINGS.diary.statTotalSpots}</p>
           </BaseCard>
-          <BaseCard tone="pink" padding="sm" className="text-center">
-            <p className="text-2xl font-black text-doraemon-pink-dark">{stats.hangoutCount}</p>
-            <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statHangouts}</p>
+          <BaseCard padding="sm" className="text-center">
+            <p className="text-2xl font-black text-doraemon-pink">{stats.hangoutCount}</p>
+            <p className="text-xs font-bold text-doraemon-muted">{STRINGS.diary.statHangouts}</p>
           </BaseCard>
-          <BaseCard tone="green" padding="sm" className="text-center">
+          <BaseCard padding="sm" className="text-center">
             <p className="text-2xl font-black text-doraemon-green">{stats.visitedCount}</p>
-            <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statVisited}</p>
+            <p className="text-xs font-bold text-doraemon-muted">{STRINGS.diary.statVisited}</p>
           </BaseCard>
-          <BaseCard tone="yellow" padding="sm" className="text-center">
+          <BaseCard padding="sm" className="text-center">
             <p className="text-2xl font-black text-doraemon-dorayaki">{stats.totalDishes}</p>
-            <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statDishes}</p>
+            <p className="text-xs font-bold text-doraemon-muted">{STRINGS.diary.statDishes}</p>
           </BaseCard>
         </div>
 
@@ -310,20 +310,25 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
           </div>
         </BaseCard>
 
-        {/* Thông báo đẩy miễn phí khi có quán hoặc món mới */}
-        <BaseCard tone="yellow" className="space-y-3">
-          <div className="flex items-center gap-2">
-            <img
-              src={DORAEMON_ASSETS.goldenBell}
-              alt={STRINGS.diary.pushSectionTitle}
-              className="w-6 h-6 object-contain"
-            />
-            <h2 className="text-sm font-black text-doraemon-ink">
-              {STRINGS.diary.pushSectionTitle}
-            </h2>
+        {/* Thông báo đẩy miễn phí chuẩn 60-30-10 trắng tinh gọn */}
+        <BaseCard className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-doraemon-blue-soft flex items-center justify-center shrink-0">
+                <Bell className="w-4 h-4 text-doraemon-blue" />
+              </div>
+              <h2 className="text-sm font-black text-doraemon-ink">
+                {STRINGS.diary.pushSectionTitle}
+              </h2>
+            </div>
+            {pushState === 'subscribed' && (
+              <span className="px-2.5 py-0.5 rounded-full bg-doraemon-green-soft text-doraemon-green text-[10px] font-extrabold">
+                {STRINGS.diary.pushActiveBadge}
+              </span>
+            )}
           </div>
 
-          <p className="text-xs text-doraemon-ink/80 leading-relaxed">
+          <p className="text-xs text-doraemon-muted leading-relaxed">
             {pushState === 'subscribed'
               ? STRINGS.diary.pushEnabledDesc
               : pushState === 'denied'
@@ -357,7 +362,7 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
 
               <BaseButton
                 type="button"
-                variant="yellow"
+                variant="primary"
                 size="sm"
                 fullWidth
                 disabled={pushBusy || pushState !== 'subscribed'}
@@ -374,18 +379,18 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
           )}
         </BaseCard>
 
-        {/* Hướng dẫn chia sẻ trực tiếp từ TikTok không cần copy/dán */}
-        <BaseCard tone="blue" className="space-y-2">
+        {/* Hướng dẫn chia sẻ trực tiếp từ TikTok & Threads */}
+        <BaseCard className="space-y-2">
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-doraemon-blue" />
             <h2 className="text-sm font-black text-doraemon-ink">
               {STRINGS.diary.shareGuideTitle}
             </h2>
           </div>
-          <p className="text-xs text-doraemon-ink/85 leading-relaxed">
+          <p className="text-xs text-doraemon-muted leading-relaxed">
             {STRINGS.diary.shareGuideAndroid}
           </p>
-          <p className="text-xs text-doraemon-ink/85 leading-relaxed pt-1 border-t border-doraemon-blue/15">
+          <p className="text-xs text-doraemon-muted leading-relaxed pt-1 border-t border-doraemon-border/70">
             {STRINGS.diary.shareGuideIos}
           </p>
         </BaseCard>
