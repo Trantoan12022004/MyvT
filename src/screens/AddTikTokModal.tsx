@@ -17,17 +17,31 @@ import { BaseButton, BaseChip, BaseModal } from '@/base';
 import { useSession } from '@/context/SessionContext';
 import { useSpots } from '@/context/SpotsContext';
 import { apiClient, GeocodeResult } from '@/services/apiClient';
-import { detectFoodCategory, resolveSpotImage } from '@/services/imageFallback';
-import { Dish, FoodCategory, Spot, SpotStatus } from '@/types/models';
+import {
+  detectFoodCategory,
+  detectHangoutCategory,
+  resolveSpotImage,
+} from '@/services/imageFallback';
+import {
+  detectSourcePlatformFromUrl,
+  Dish,
+  getSpotDomain,
+  SourcePlatform,
+  Spot,
+  SpotCategory,
+  SpotDomain,
+  SpotStatus,
+} from '@/types/models';
 import { compressImageToWebP } from '@/utils/imageCompressor';
 import { GeoPoint, parseGoogleMapsCoords } from '@/utils/radiusRandomizer';
-import { FOOD_CATEGORIES } from '@/values/categories';
+import { getCategoriesByDomain } from '@/values/categories';
 import { STRINGS } from '@/values/strings';
 
 interface AddTikTokModalProps {
   open: boolean;
   initialSpot?: Spot | null;
   initialTikTokUrl?: string;
+  defaultDomain?: SpotDomain;
   userCoords: GeoPoint | null;
   onRequestLocate: () => Promise<void>;
   onClose: () => void;
@@ -44,7 +58,7 @@ interface DraftDish {
   createdAt: number;
 }
 
-const TIKTOK_URL_MATCH = /https?:\/\/(?:[\w-]+\.)?tiktok\.com\/[^\s]+/i;
+const ANY_URL_MATCH = /https?:\/\/[^\s"'<>]+/i;
 
 function createId(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -52,11 +66,12 @@ function createId(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-// 02 · Modal Thêm / Chỉnh sửa quán ăn từ link TikTok (tự động phân tích món ăn, địa chỉ & tọa độ)
+// 03 · Modal Thêm / Chỉnh sửa mọi link (TikTok video/ảnh, Threads ảnh/video, FB/IG, Maps — AI tự phân loại 2 lĩnh vực)
 export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
   open,
   initialSpot = null,
   initialTikTokUrl = '',
+  defaultDomain = 'food',
   userCoords,
   onRequestLocate,
   onClose,
@@ -67,6 +82,8 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastAutoExtractedUrlRef = useRef<string>('');
 
+  const [domain, setDomain] = useState<SpotDomain>(defaultDomain);
+  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>('manual');
   const [tiktokUrl, setTiktokUrl] = useState('');
   const [tiktokAuthor, setTiktokAuthor] = useState('');
   const [tiktokCaption, setTiktokCaption] = useState('');
@@ -74,7 +91,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
   const [customPhoto, setCustomPhoto] = useState('');
 
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<FoodCategory>('noodle');
+  const [category, setCategory] = useState<SpotCategory>('noodle');
   const [status, setStatus] = useState<SpotStatus>('wishlist');
   const [priceRange, setPriceRange] = useState('');
   const [address, setAddress] = useState('');
@@ -92,9 +109,19 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  const runTikTokExtraction = useCallback(
+  const detectedPlatformLive = detectSourcePlatformFromUrl(tiktokUrl);
+
+  const handleDomainSwitch = (nextDomain: SpotDomain) => {
+    setDomain(nextDomain);
+    const validCats = getCategoriesByDomain(nextDomain);
+    if (!validCats.some((c) => c.id === category)) {
+      setCategory(nextDomain === 'hangout' ? 'park' : 'noodle');
+    }
+  };
+
+  const runLinkAnalysis = useCallback(
     async (rawInput: string) => {
-      const match = rawInput.trim().match(TIKTOK_URL_MATCH);
+      const match = rawInput.trim().match(ANY_URL_MATCH);
       const cleanUrl = match ? match[0] : rawInput.trim();
       if (!cleanUrl) return;
 
@@ -103,11 +130,15 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       setExtractNotice(STRINGS.addModal.extractingHint);
 
       try {
-        const data = await apiClient.extractTikTok(cleanUrl, userCoords);
+        const data = await apiClient.analyzeLink(cleanUrl, userCoords);
         setTiktokUrl(data.resolvedUrl || cleanUrl);
+        setSourcePlatform(data.sourcePlatform || detectSourcePlatformFromUrl(cleanUrl));
         setTiktokAuthor(data.authorName || '');
         setTiktokCaption(data.caption || '');
         setTiktokThumbnail(data.thumbnailUrl || '');
+
+        const aiDomain: SpotDomain = data.suggestedDomain === 'hangout' ? 'hangout' : 'food';
+        setDomain(aiDomain);
 
         if (data.suggestedName) {
           setName((prev) => (prev.trim() ? prev : data.suggestedName));
@@ -122,16 +153,18 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           setLat((prev) => (prev !== null ? prev : data.suggestedLat));
           setLng((prev) => (prev !== null ? prev : data.suggestedLng));
         }
+
         if (data.suggestedCategory && data.suggestedCategory !== 'other') {
           setCategory(data.suggestedCategory);
         } else {
-          const fallbackCat = detectFoodCategory(`${data.suggestedName} ${data.caption}`);
-          if (fallbackCat !== 'other') {
-            setCategory(fallbackCat);
-          }
+          const fallbackCat =
+            aiDomain === 'hangout'
+              ? detectHangoutCategory(`${data.suggestedName} ${data.caption}`)
+              : detectFoodCategory(`${data.suggestedName} ${data.caption}`);
+          setCategory(fallbackCat);
         }
 
-        // Tự động điền đầy đủ từng món ăn kèm giá tiền & ghi chú do AI phân tích
+        // Tự động điền danh sách món ăn hoặc trò chơi / hoạt động do AI phân tích
         if (Array.isArray(data.suggestedDishes) && data.suggestedDishes.length > 0) {
           setDishes((prev) => {
             if (prev.some((d) => d.name.trim().length > 0)) return prev;
@@ -148,9 +181,19 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           });
         }
 
-        setExtractNotice(
-          data.aiUsed ? STRINGS.addModal.extractAiSuccess : STRINGS.addModal.extractPartialHint
-        );
+        if (data.aiUsed) {
+          if (data.mediaMode === 'video') {
+            setExtractNotice(STRINGS.addModal.extractAiVideoSuccess);
+          } else if (data.mediaMode === 'images' && (data.analyzedImagesCount ?? 0) > 0) {
+            setExtractNotice(
+              `${STRINGS.addModal.extractAiImageSuccessPrefix} ${data.analyzedImagesCount} ${STRINGS.addModal.extractAiImageSuccessSuffix}`
+            );
+          } else {
+            setExtractNotice(STRINGS.addModal.extractAiSuccess);
+          }
+        } else {
+          setExtractNotice(STRINGS.addModal.extractPartialHint);
+        }
       } catch {
         setExtractNotice(STRINGS.addModal.extractFallbackHint);
       } finally {
@@ -160,7 +203,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     [userCoords]
   );
 
-  // Nạp lại form mỗi khi mở modal cho quán mới hoặc sửa quán cũ
+  // Nạp lại form mỗi khi mở modal
   useEffect(() => {
     if (!open) {
       lastAutoExtractedUrlRef.current = '';
@@ -168,6 +211,11 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     }
 
     if (initialSpot) {
+      const spDomain = getSpotDomain(initialSpot);
+      setDomain(spDomain);
+      setSourcePlatform(
+        initialSpot.sourcePlatform || detectSourcePlatformFromUrl(initialSpot.tiktokUrl)
+      );
       setTiktokUrl(initialSpot.tiktokUrl);
       setTiktokAuthor(initialSpot.tiktokAuthor);
       setTiktokCaption(initialSpot.tiktokCaption);
@@ -194,13 +242,15 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       );
       lastAutoExtractedUrlRef.current = initialSpot.tiktokUrl;
     } else {
+      setDomain(defaultDomain);
+      setSourcePlatform(detectSourcePlatformFromUrl(initialTikTokUrl));
       setTiktokUrl(initialTikTokUrl);
       setTiktokAuthor('');
       setTiktokCaption('');
       setTiktokThumbnail('');
       setCustomPhoto('');
       setName('');
-      setCategory('noodle');
+      setCategory(defaultDomain === 'hangout' ? 'park' : 'noodle');
       setStatus('wishlist');
       setPriceRange('');
       setAddress('');
@@ -216,24 +266,26 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     setGeoError('');
     setShowMapPreview(false);
     setFormError('');
-  }, [open, initialSpot, initialTikTokUrl]);
+  }, [open, initialSpot, initialTikTokUrl, defaultDomain]);
 
-  // Tự động kích hoạt phân tích ngay khi dán link TikTok mới hợp lệ (không cần bấm nút thủ công)
+  // Tự động kích hoạt AI phân tích ngay khi dán link hợp lệ
   useEffect(() => {
     if (!open || initialSpot) return;
-    const match = tiktokUrl.trim().match(TIKTOK_URL_MATCH);
+    const match = tiktokUrl.trim().match(ANY_URL_MATCH);
     if (!match) return;
     const matchedUrl = match[0];
     if (matchedUrl === lastAutoExtractedUrlRef.current) return;
 
     const timer = window.setTimeout(() => {
-      void runTikTokExtraction(matchedUrl);
+      void runLinkAnalysis(matchedUrl);
     }, 350);
 
     return () => window.clearTimeout(timer);
-  }, [open, initialSpot, tiktokUrl, runTikTokExtraction]);
+  }, [open, initialSpot, tiktokUrl, runLinkAnalysis]);
 
-  const previewImg = resolveSpotImage({ customPhoto, tiktokThumbnail, category });
+  const previewImg = resolveSpotImage({ customPhoto, tiktokThumbnail, category, domain });
+  const activeCategories = getCategoriesByDomain(domain);
+  const isHangout = domain === 'hangout';
 
   const handleAddressChange = (value: string) => {
     setAddress(value);
@@ -250,7 +302,6 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     const query = address.trim();
     if (!query) return;
 
-    // Mở ngay khung bản đồ Google Maps search trực tiếp địa chỉ vừa nhập
     setShowMapPreview(true);
 
     const directCoords = parseGoogleMapsCoords(query);
@@ -261,9 +312,10 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       return;
     }
 
-    const isGoogleMapsLink = /^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.com\/maps)/i.test(
-      query
-    );
+    const isGoogleMapsLink =
+      /^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.com\/maps)/i.test(
+        query
+      );
 
     setIsGeocoding(true);
     setGeoError('');
@@ -272,7 +324,6 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       if (results.length === 0) {
         setGeoError(STRINGS.addModal.geocodeEmpty);
       } else if (results.length === 1 || isGoogleMapsLink) {
-        // Nếu người dùng dán link Google Maps -> thay bằng tên địa điểm thật; nếu nhập địa chỉ cụ thể -> giữ nguyên số nhà, chỉ gắn tọa độ
         if (isGoogleMapsLink) {
           setAddress(results[0].displayName);
         }
@@ -380,6 +431,9 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       address: address.trim(),
       lat,
       lng,
+      domain,
+      sourcePlatform:
+        tiktokUrl.trim() ? detectSourcePlatformFromUrl(tiktokUrl.trim()) : sourcePlatform,
       category,
       status,
       priceRange: priceRange.trim(),
@@ -413,8 +467,30 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       onClose={onClose}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        {/* Khu vực dán link TikTok -> tự động phân tích món ăn, địa chỉ & ảnh bìa */}
-        <div className="p-3 rounded-2xl bg-doraemon-tiktok/5 border border-doraemon-border space-y-2">
+        {/* Khu vực dán mọi link (Threads / TikTok / FB / Maps) -> AI đọc cả ảnh & video */}
+        <div className="p-3 rounded-2xl bg-doraemon-tiktok/5 border border-doraemon-border space-y-2.5">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ['threads', `🧵 ${STRINGS.platforms.threads}`],
+                ['tiktok', `🎵 ${STRINGS.platforms.tiktok}`],
+                ['facebook', `📘 ${STRINGS.platforms.facebook}`],
+                ['maps', `🗺️ ${STRINGS.platforms.maps}`],
+              ] as Array<[SourcePlatform, string]>
+            ).map(([plat, label]) => (
+              <span
+                key={plat}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold transition-colors ${
+                  detectedPlatformLive === plat
+                    ? 'bg-doraemon-ink text-white'
+                    : 'bg-white text-doraemon-muted border border-doraemon-border'
+                }`}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+
           <label className="block text-xs font-extrabold text-doraemon-ink">
             {STRINGS.addModal.tiktokUrlLabel}
           </label>
@@ -434,7 +510,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
               variant="dark"
               size="sm"
               disabled={!tiktokUrl.trim() || isExtracting}
-              onClick={() => void runTikTokExtraction(tiktokUrl)}
+              onClick={() => void runLinkAnalysis(tiktokUrl)}
               leftIcon={
                 isExtracting ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -447,7 +523,9 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
             </BaseButton>
           </div>
           {extractNotice && (
-            <p className="text-[11px] font-bold text-doraemon-blue leading-snug">{extractNotice}</p>
+            <p className="text-[11px] font-bold text-doraemon-green leading-snug bg-doraemon-green-soft/70 px-2.5 py-1.5 rounded-xl">
+              🤖 {extractNotice}
+            </p>
           )}
           {tiktokCaption && (
             <div className="p-2 rounded-xl bg-white border border-doraemon-border/80">
@@ -459,6 +537,37 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
               </p>
             </div>
           )}
+        </div>
+
+        {/* Bộ chọn 2 lĩnh vực: Ăn uống (Túi 4D) vs Đi chơi (Cánh cửa) */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-extrabold text-doraemon-ink">
+            {STRINGS.addModal.domainLabel}
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => handleDomainSwitch('food')}
+              className={`py-2.5 px-3 rounded-2xl text-xs font-black transition-all border-2 ${
+                domain === 'food'
+                  ? 'bg-doraemon-blue text-white border-doraemon-blue shadow-sm'
+                  : 'bg-white text-doraemon-ink border-doraemon-border'
+              }`}
+            >
+              🎒 {STRINGS.domains.foodPocketLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDomainSwitch('hangout')}
+              className={`py-2.5 px-3 rounded-2xl text-xs font-black transition-all border-2 ${
+                domain === 'hangout'
+                  ? 'bg-doraemon-pink text-white border-doraemon-pink shadow-sm'
+                  : 'bg-white text-doraemon-pink border-doraemon-pink/30'
+              }`}
+            >
+              🚪 {STRINGS.domains.hangoutDoorLabel}
+            </button>
+          </div>
         </div>
 
         {/* Ảnh xem trước 3 tầng + nút chụp/chọn ảnh WebP */}
@@ -506,7 +615,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           </div>
         </div>
 
-        {/* Tên quán */}
+        {/* Tên quán / địa điểm */}
         <div>
           <label className="block text-xs font-extrabold text-doraemon-ink mb-1">
             {STRINGS.addModal.spotNameLabel}
@@ -517,7 +626,9 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
             onChange={(e) => {
               const nextVal = e.target.value;
               setName(nextVal);
-              const detected = detectFoodCategory(nextVal);
+              const detected = isHangout
+                ? detectHangoutCategory(nextVal)
+                : detectFoodCategory(nextVal);
               if (detected !== 'other') {
                 setCategory(detected);
               }
@@ -527,15 +638,16 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           />
         </div>
 
-        {/* Nhóm món ăn */}
+        {/* Danh mục theo lĩnh vực */}
         <div>
           <label className="block text-xs font-extrabold text-doraemon-ink mb-1.5">
-            {STRINGS.addModal.categoryLabel}
+            {isHangout ? STRINGS.addModal.hangoutCategoryLabel : STRINGS.addModal.categoryLabel}
           </label>
           <div className="flex flex-wrap gap-1.5">
-            {FOOD_CATEGORIES.map((item) => (
+            {activeCategories.map((item) => (
               <BaseChip
                 key={item.id}
+                tone={isHangout ? 'pink' : 'blue'}
                 active={category === item.id}
                 onClick={() => setCategory(item.id)}
               >
@@ -566,7 +678,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
                 onClick={() => setStatus('visited')}
                 className="justify-center"
               >
-                {STRINGS.badges.visited}
+                {isHangout ? STRINGS.badges.visitedHangout : STRINGS.badges.visited}
               </BaseChip>
             </div>
           </div>
@@ -585,7 +697,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           </div>
         </div>
 
-        {/* Địa chỉ & Tọa độ GPS */}
+        {/* Địa chỉ chuẩn Google Maps & Tọa độ GPS */}
         <div className="space-y-2">
           <label className="block text-xs font-extrabold text-doraemon-ink">
             {STRINGS.addModal.addressLabel}
@@ -669,7 +781,6 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
             </div>
           )}
 
-          {/* Khung Google Maps trực tiếp ngay trong form khi bấm "Tìm trên Google Maps" */}
           {showMapPreview && address.trim() && (
             <div className="rounded-2xl overflow-hidden border border-doraemon-border bg-doraemon-blue-soft">
               <iframe
@@ -706,11 +817,11 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           {geoError && <p className="text-[11px] font-bold text-doraemon-dorayaki">{geoError}</p>}
         </div>
 
-        {/* Danh sách các món ăn nên thử tại quán */}
+        {/* Danh sách món ăn hoặc trò chơi / hoạt động */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-xs font-extrabold text-doraemon-ink">
-              {STRINGS.addModal.dishesLabel}
+              {isHangout ? STRINGS.addModal.activitiesLabel : STRINGS.addModal.dishesLabel}
             </label>
             <button
               type="button"
@@ -718,7 +829,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
               className="inline-flex items-center gap-1 text-xs font-extrabold text-doraemon-blue"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{STRINGS.addModal.addDishBtn}</span>
+              <span>{isHangout ? STRINGS.addModal.addActivityBtn : STRINGS.addModal.addDishBtn}</span>
             </button>
           </div>
 
@@ -732,7 +843,11 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
                   type="text"
                   value={dish.name}
                   onChange={(e) => handleUpdateDishRow(dish.id, { name: e.target.value })}
-                  placeholder={STRINGS.addModal.dishNamePlaceholder}
+                  placeholder={
+                    isHangout
+                      ? STRINGS.addModal.activityNamePlaceholder
+                      : STRINGS.addModal.dishNamePlaceholder
+                  }
                   className="flex-1 h-9 px-2.5 rounded-xl bg-doraemon-cream border border-doraemon-border text-xs font-bold focus:outline-none focus:border-doraemon-blue"
                 />
                 <input
@@ -782,7 +897,13 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           </p>
         )}
 
-        <BaseButton type="submit" variant="primary" size="lg" fullWidth disabled={isSaving}>
+        <BaseButton
+          type="submit"
+          variant={isHangout ? 'pink' : 'primary'}
+          size="lg"
+          fullWidth
+          disabled={isSaving}
+        >
           {initialSpot ? STRINGS.addModal.saveEditBtn : STRINGS.addModal.saveCreateBtn}
         </BaseButton>
       </form>

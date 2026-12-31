@@ -10,9 +10,11 @@ import { MapScreen } from '@/screens/MapScreen';
 import { RandomizerScreen } from '@/screens/RandomizerScreen';
 import { RoomGateScreen } from '@/screens/RoomGateScreen';
 import { SpotDetailScreen } from '@/screens/SpotDetailScreen';
-import { Spot, TabKey } from '@/types/models';
+import { Spot, SpotDomain, TabKey } from '@/types/models';
 
-// Khung điều hướng toàn bộ 6 màn hình của MyvT sau khi qua cổng mã phòng
+const ANY_HTTP_URL_REGEX = /https?:\/\/[^\s"'<>]+/i;
+
+// Khung điều hướng toàn bộ các màn hình của MyvT v2 (Ăn uống + Đi chơi + Share Target đa nền tảng)
 const MainApp: React.FC = () => {
   const { session } = useSession();
   const { spots } = useSpots();
@@ -22,9 +24,10 @@ const MainApp: React.FC = () => {
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingSpot, setEditingSpot] = useState<Spot | null>(null);
-  const [prefillTikTokUrl, setPrefillTikTokUrl] = useState('');
+  const [prefillUrl, setPrefillUrl] = useState('');
+  const [defaultDomain, setDefaultDomain] = useState<SpotDomain>('food');
 
-  // Nhận link TikTok chia sẻ trực tiếp từ nút Share (Web Share Target trên Android PWA & Phím tắt trên iOS)
+  // Nhận mọi link (TikTok, Threads, Facebook, Instagram, Maps...) chia sẻ trực tiếp qua nút Share
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const combined = [
@@ -34,9 +37,9 @@ const MainApp: React.FC = () => {
       params.get('title') || '',
     ].join(' ');
 
-    const match = combined.match(/https?:\/\/(?:[\w-]+\.)?tiktok\.com\/[^\s]+/i);
+    const match = combined.match(ANY_HTTP_URL_REGEX);
     if (match) {
-      setPrefillTikTokUrl(match[0]);
+      setPrefillUrl(match[0]);
       setEditingSpot(null);
       setIsAddModalOpen(true);
       window.history.replaceState({}, '', window.location.pathname);
@@ -53,15 +56,16 @@ const MainApp: React.FC = () => {
     ? spots.find((item) => item.id === selectedSpotId) ?? null
     : null;
 
-  const handleOpenAdd = (tiktokUrl = '') => {
+  const handleOpenAdd = (url = '', domain: SpotDomain = activeTab === 'random' ? 'hangout' : 'food') => {
     setEditingSpot(null);
-    setPrefillTikTokUrl(tiktokUrl);
+    setDefaultDomain(domain);
+    setPrefillUrl(url);
     setIsAddModalOpen(true);
   };
 
   const handleOpenEdit = (spot: Spot) => {
     setEditingSpot(spot);
-    setPrefillTikTokUrl('');
+    setPrefillUrl('');
     setIsAddModalOpen(true);
   };
 
@@ -83,7 +87,7 @@ const MainApp: React.FC = () => {
               gpsStatus={gpsStatus}
               onLocate={() => void locate()}
               onSelectSpot={(spot) => setSelectedSpotId(spot.id)}
-              onOpenAddWithUrl={(url) => handleOpenAdd(url ?? '')}
+              onOpenAddWithUrl={(url) => handleOpenAdd(url ?? '', 'food')}
             />
           )}
 
@@ -94,6 +98,7 @@ const MainApp: React.FC = () => {
               gpsStatus={gpsStatus}
               onLocate={() => void locate()}
               onOpenDetail={(spot) => setSelectedSpotId(spot.id)}
+              onOpenAddHangout={(url) => handleOpenAdd(url ?? '', 'hangout')}
             />
           )}
 
@@ -122,13 +127,14 @@ const MainApp: React.FC = () => {
       <AddTikTokModal
         open={isAddModalOpen}
         initialSpot={editingSpot}
-        initialTikTokUrl={prefillTikTokUrl}
+        initialTikTokUrl={prefillUrl}
+        defaultDomain={defaultDomain}
         userCoords={coords}
         onRequestLocate={locate}
         onClose={() => {
           setIsAddModalOpen(false);
           setEditingSpot(null);
-          setPrefillTikTokUrl('');
+          setPrefillUrl('');
         }}
         onSaved={(saved) => {
           if (selectedSpotId) {

@@ -63,22 +63,85 @@
   cursor: pointer;
 }
 
-/* Hiệu ứng 3D mở Cánh cửa thần kỳ chậm rãi (1.4 giây) mô phỏng Doraemon rút bảo bối */
-.door-scene {
-  perspective: 1000px;
+/* ============================================================================
+   HIỆU ỨNG ANIME TÚI THẦN KỲ 4D (ĂN UỐNG) — CHUẨN STORYBOARD FIGMA
+   ============================================================================ */
+
+/* Nhịp 1: Túi 4D rung lắc đàn hồi (squash & stretch) như tay Doraemon đang lục bảo bối */
+@keyframes pocketRummage {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(0deg);
+  }
+  20% {
+    transform: scale(1.11, 0.89) rotate(-6deg);
+  }
+  45% {
+    transform: scale(0.91, 1.09) rotate(6deg);
+  }
+  70% {
+    transform: scale(1.07, 0.94) rotate(-4deg);
+  }
 }
 
-.door-leaf {
-  transform-origin: left center;
-  transform-style: preserve-3d;
-  transition: transform 1400ms cubic-bezier(0.16, 1, 0.3, 1);
+.animate-pocket-rummage {
+  animation: pocketRummage 0.56s ease-in-out infinite;
 }
 
-.door-leaf-open {
-  transform: rotateY(-118deg);
+/* Sóng không gian 4D tỏa tròn đồng tâm từ miệng túi */
+@keyframes pocketRipple {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.68);
+    opacity: 0;
+  }
 }
 
-/* Hào quang tia sáng bảo bối xoay tròn phía sau món ăn */
+.animate-pocket-ripple {
+  animation: pocketRipple 1.3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Nhịp 3: Bảo bối vọt bật lên từ miệng Túi 4D kèm nảy đàn hồi */
+@keyframes pocketEjectReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(72px) scale(0.35);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-pocket-eject {
+  animation: pocketEjectReveal 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Chớp sáng trắng-vàng kiểu anime khoảnh khắc "Tèn ten tén tèn!!" */
+@keyframes animeFlash {
+  0% {
+    opacity: 0;
+  }
+  26% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-anime-flash {
+  animation: animeFlash 440ms ease-out forwards;
+}
+
+/* Hào quang tia sáng Sunburst xoay tròn phía sau bảo bối */
 @keyframes gadgetSunburst {
   from {
     transform: rotate(0deg);
@@ -91,17 +154,18 @@
 .gadget-sunburst {
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(255, 213, 79, 0.44) 0deg 14deg,
-    rgba(255, 255, 255, 0) 14deg 28deg
+    rgba(250, 204, 21, 0.5) 0deg 14deg,
+    rgba(56, 189, 248, 0.35) 14deg 28deg,
+    rgba(255, 255, 255, 0) 28deg 40deg
   );
-  animation: gadgetSunburst 11s linear infinite;
+  animation: gadgetSunburst 10s linear infinite;
 }
 
 /* Vòng quay món ăn trượt êm chậm rãi */
 @keyframes slotSlide {
   0% {
     opacity: 0.25;
-    transform: translateY(18px) scale(0.92);
+    transform: translateY(20px) scale(0.9);
   }
   100% {
     opacity: 1;
@@ -113,7 +177,102 @@
   animation: slotSlide 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Khoảnh khắc chốt bảo bối phóng nổi mềm mại */
+/* ============================================================================
+   HIỆU ỨNG ANIME CÁNH CỬA THẦN KỲ 3D (ĐI CHƠI) — DOKODEMO DOA
+   ============================================================================ */
+
+/* Nhịp 1: Cánh cửa rơi nhẹ dựng đứng trên sàn */
+@keyframes doorDropIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(4px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-door-drop {
+  animation: doorDropIn 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Nhịp 1: Tay nắm vàng xoay 45 độ kèm nhấp sáng */
+@keyframes knobTurn {
+  0% {
+    transform: translateY(-50%) rotate(0deg) scale(1);
+  }
+  55% {
+    transform: translateY(-50%) rotate(45deg) scale(1.22);
+  }
+  100% {
+    transform: translateY(-50%) rotate(28deg) scale(1.05);
+  }
+}
+
+.animate-knob-turn {
+  animation: knobTurn 560ms ease-in-out forwards;
+}
+
+/* Nhịp 2: Mở cánh cửa 3D chậm rãi -122 độ trong 1.4 giây */
+.door-scene {
+  perspective: 1100px;
+}
+
+.door-leaf {
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform 1400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.door-leaf-open {
+  transform: rotateY(-122deg);
+}
+
+/* Cổng xoáy không gian vàng-hồng-xanh bên trong khung Cánh cửa */
+@keyframes portalSwirl {
+  from {
+    transform: rotate(0deg) scale(1.25);
+  }
+  to {
+    transform: rotate(360deg) scale(1.25);
+  }
+}
+
+.portal-swirl-bg {
+  background: conic-gradient(
+    from 0deg,
+    rgba(253, 224, 71, 0.72),
+    rgba(244, 114, 182, 0.55),
+    rgba(167, 139, 250, 0.55),
+    rgba(56, 189, 248, 0.45),
+    rgba(255, 255, 255, 0.8),
+    rgba(253, 224, 71, 0.72)
+  );
+  animation: portalSwirl 5.5s linear infinite;
+}
+
+/* Địa điểm đi chơi phóng lớn từ sâu trong cổng không gian */
+@keyframes portalZoomCard {
+  0% {
+    opacity: 0.2;
+    transform: scale(0.68) translateZ(-60px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateZ(0);
+  }
+}
+
+.animate-portal-zoom {
+  animation: portalZoomCard 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Khoảnh khắc chốt bảo bối / điểm đến phóng nổi mềm mại */
 @keyframes gadgetRevealPop {
   0% {
     opacity: 0.35;
@@ -133,7 +292,7 @@
   animation: gadgetRevealPop 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Doraemon nhún nhảy hào hứng khi đang lục túi mở cửa */
+/* Doraemon nhún nhảy hào hứng */
 @keyframes doraemonBounce {
   0%,
   100% {
@@ -152,7 +311,7 @@
   0%,
   100% {
     transform: translateY(0) scale(1);
-    opacity: 0.8;
+    opacity: 0.82;
   }
   50% {
     transform: translateY(-7px) scale(1.22);

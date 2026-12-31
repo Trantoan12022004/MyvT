@@ -39,32 +39,37 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, request, env, w
 
     const nextDishes = (payload.dishes ?? []).filter((d) => Boolean(d?.name?.trim()));
     const actor = payload.addedBy?.trim() || 'Túi thần kỳ';
+    const isHangout = payload.domain === 'hangout';
 
     if (!existingSpot) {
-      // Quán hoàn toàn mới -> gửi thông báo tới máy 2 người
-      const firstDish = nextDishes[0]?.name?.trim();
+      // Quán ăn hoặc điểm đi chơi hoàn toàn mới -> gửi thông báo tới máy 2 người
+      const firstItem = nextDishes[0]?.name?.trim();
       const bodyParts = [
         payload.name,
-        firstDish ? `Món: ${firstDish}` : '',
+        firstItem ? `${isHangout ? 'Hoạt động' : 'Món'}: ${firstItem}` : '',
         payload.address?.trim() || '',
       ].filter(Boolean);
 
       waitUntil(
         broadcastWebPush(env, {
-          title: `MyvT • ${actor} vừa thêm quán mới!`,
+          title: isHangout
+            ? `MyvT • ${actor} vừa lưu điểm đi chơi mới! 🎡`
+            : `MyvT • ${actor} vừa thêm quán ăn mới! 🍜`,
           body: bodyParts.join(' • '),
           url: '/',
           tag: `spot-${spotId}`,
         })
       );
     } else if (nextDishes.length > prevDishCount) {
-      // Vừa thêm món mới vào quán đã lưu -> gửi thông báo món mới
-      const newestDish = nextDishes[nextDishes.length - 1]?.name?.trim() || '';
+      // Vừa thêm món / hoạt động mới vào địa điểm đã lưu -> gửi thông báo
+      const newestItem = nextDishes[nextDishes.length - 1]?.name?.trim() || '';
       waitUntil(
         broadcastWebPush(env, {
-          title: `MyvT • Có món mới tại ${payload.name}!`,
-          body: newestDish
-            ? `${newestDish}${payload.address ? ` • ${payload.address}` : ''}`
+          title: isHangout
+            ? `MyvT • Có hoạt động mới tại ${payload.name}! 🎡`
+            : `MyvT • Có món mới tại ${payload.name}! 🍜`,
+          body: newestItem
+            ? `${newestItem}${payload.address ? ` • ${payload.address}` : ''}`
             : payload.name,
           url: '/',
           tag: `dish-${spotId}`,

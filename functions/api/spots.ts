@@ -49,19 +49,22 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const statements = buildUpsertSpotStatements(env.DB, payload, nowMs);
     await env.DB.batch(statements);
 
-    // Nếu là quán mới thêm -> bắn Web Push ngầm tới điện thoại của 2 bạn
+    // Nếu là quán / điểm chơi mới thêm -> bắn Web Push ngầm tới điện thoại của 2 bạn
     if (!existing) {
       const actor = payload.addedBy?.trim() || 'Túi thần kỳ';
-      const firstDish = payload.dishes?.[0]?.name?.trim();
+      const isHangout = payload.domain === 'hangout';
+      const firstItem = payload.dishes?.[0]?.name?.trim();
       const bodyParts = [
         payload.name,
-        firstDish ? `Món: ${firstDish}` : '',
+        firstItem ? `${isHangout ? 'Hoạt động' : 'Món'}: ${firstItem}` : '',
         payload.address?.trim() || '',
       ].filter(Boolean);
 
       waitUntil(
         broadcastWebPush(env, {
-          title: `MyvT • ${actor} vừa thêm quán mới!`,
+          title: isHangout
+            ? `MyvT • ${actor} vừa lưu điểm đi chơi mới! 🎡`
+            : `MyvT • ${actor} vừa thêm quán ăn mới! 🍜`,
           body: bodyParts.join(' • '),
           url: '/',
           tag: `spot-${payload.id}`,

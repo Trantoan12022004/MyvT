@@ -12,7 +12,7 @@ import { BaseButton, BaseCard, BaseChip, BaseScreenLayout, DorayakiRating } from
 import { useSpots } from '@/context/SpotsContext';
 import { buildDirectionsUrl, GpsStatus } from '@/hooks/useGeolocation';
 import { resolveSpotImage } from '@/services/imageFallback';
-import { FoodCategory, Spot } from '@/types/models';
+import { getSpotDomain, Spot, SpotCategory, SpotDomain } from '@/types/models';
 import { formatDistanceKm, GeoPoint, haversineDistanceKm } from '@/utils/radiusRandomizer';
 import { getCategoryMeta } from '@/values/categories';
 import { STRINGS } from '@/values/strings';
@@ -31,15 +31,15 @@ type TimeMoodKey = 'all' | 'morning' | 'lunch' | 'afternoon' | 'evening';
 interface MoodConfig {
   key: TimeMoodKey;
   label: string;
-  categories: FoodCategory[];
+  categories: SpotCategory[];
 }
 
 const TIME_MOODS: MoodConfig[] = [
   { key: 'all', label: STRINGS.map.moodAll, categories: [] },
-  { key: 'morning', label: STRINGS.map.moodMorning, categories: ['noodle', 'rice', 'drink'] },
+  { key: 'morning', label: STRINGS.map.moodMorning, categories: ['noodle', 'rice', 'drink', 'cafe_view'] },
   { key: 'lunch', label: STRINGS.map.moodLunch, categories: ['rice', 'noodle'] },
-  { key: 'afternoon', label: STRINGS.map.moodAfternoon, categories: ['drink', 'snack'] },
-  { key: 'evening', label: STRINGS.map.moodEvening, categories: ['hotpot', 'noodle', 'rice', 'snack'] },
+  { key: 'afternoon', label: STRINGS.map.moodAfternoon, categories: ['drink', 'snack', 'park', 'checkin', 'cafe_view', 'entertainment'] },
+  { key: 'evening', label: STRINGS.map.moodEvening, categories: ['hotpot', 'noodle', 'rice', 'snack', 'camping', 'entertainment', 'checkin'] },
 ];
 
 // Gợi ý khung giờ hiện tại trong ngày
@@ -71,6 +71,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
 }) => {
   const { spots } = useSpots();
   const autoMoodKey = useMemo(() => detectCurrentMoodKey(), []);
+  const [domainFilter, setDomainFilter] = useState<SpotDomain | 'all'>('all');
   const [selectedMood, setSelectedMood] = useState<TimeMoodKey>('all');
 
   const activeMood = useMemo(
@@ -78,10 +79,11 @@ export const MapScreen: React.FC<MapScreenProps> = ({
     [selectedMood]
   );
 
-  // Tính khoảng cách thật và lọc theo khung giờ/tâm trạng
+  // Tính khoảng cách thật và lọc theo lĩnh vực (Tất cả / Ăn uống / Đi chơi) + khung giờ
   const rankedSpots = useMemo<RankedSpot[]>(() => {
     return spots
       .filter((spot) => {
+        if (domainFilter !== 'all' && getSpotDomain(spot) !== domainFilter) return false;
         if (activeMood.categories.length === 0) return true;
         return activeMood.categories.includes(spot.category);
       })
@@ -97,7 +99,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         const db = b.distanceKm ?? Number.POSITIVE_INFINITY;
         return da - db;
       });
-  }, [spots, userCoords, activeMood]);
+  }, [spots, userCoords, activeMood, domainFilter]);
 
   // Top 3 quán Muốn đi sát bên bạn nhất
   const topNearestWishlist = useMemo(() => {
@@ -164,6 +166,39 @@ export const MapScreen: React.FC<MapScreenProps> = ({
         >
           <Crosshair className={`w-3.5 h-3.5 ${gpsStatus === 'locating' ? 'animate-spin' : ''}`} />
           <span>{STRINGS.map.myLocationBtn}</span>
+        </button>
+      </div>
+
+      {/* Bộ lọc lĩnh vực: Tất cả / Ăn uống / Đi chơi */}
+      <div className="grid grid-cols-3 p-1 rounded-2xl bg-white border border-doraemon-border shadow-sm">
+        <button
+          type="button"
+          onClick={() => setDomainFilter('all')}
+          className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-all ${
+            domainFilter === 'all' ? 'bg-doraemon-ink text-white shadow-sm' : 'text-doraemon-muted'
+          }`}
+        >
+          {STRINGS.domains.all}
+        </button>
+        <button
+          type="button"
+          onClick={() => setDomainFilter('food')}
+          className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-all ${
+            domainFilter === 'food' ? 'bg-doraemon-blue text-white shadow-sm' : 'text-doraemon-muted'
+          }`}
+        >
+          🎒 {STRINGS.domains.food}
+        </button>
+        <button
+          type="button"
+          onClick={() => setDomainFilter('hangout')}
+          className={`py-1.5 rounded-xl text-[11px] font-extrabold transition-all ${
+            domainFilter === 'hangout'
+              ? 'bg-doraemon-pink text-white shadow-sm'
+              : 'text-doraemon-muted'
+          }`}
+        >
+          🚪 {STRINGS.domains.hangout}
         </button>
       </div>
 

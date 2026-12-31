@@ -1,12 +1,14 @@
 PRAGMA foreign_keys = ON;
 
--- Bảng lưu danh sách quán ăn / địa điểm ẩm thực của 2 người dùng
+-- Bảng lưu danh sách quán ăn & địa điểm đi chơi của 2 người dùng
 CREATE TABLE IF NOT EXISTS spots (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   address TEXT DEFAULT '',
   lat REAL,
   lng REAL,
+  domain TEXT NOT NULL DEFAULT 'food',
+  source_platform TEXT DEFAULT '',
   category TEXT NOT NULL DEFAULT 'other',
   status TEXT NOT NULL DEFAULT 'wishlist',
   price_range TEXT DEFAULT '',

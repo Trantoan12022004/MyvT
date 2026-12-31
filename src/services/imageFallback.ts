@@ -1,5 +1,5 @@
-import { FoodCategory, Spot } from '@/types/models';
-import { FOOD_CATEGORIES, getCategoryMeta } from '@/values/categories';
+import { FoodCategory, HangoutCategory, Spot, SpotDomain } from '@/types/models';
+import { FOOD_CATEGORIES, getCategoryMeta, HANGOUT_CATEGORIES } from '@/values/categories';
 
 // Bỏ dấu tiếng Việt để tăng độ chính xác khi nhận diện từ khóa không dấu
 function stripVietnameseAccents(input: string): string {
@@ -23,8 +23,7 @@ function matchesWholePhrase(haystack: string, phrase: string): boolean {
   return pattern.test(haystack);
 }
 
-// Tự động đoán nhóm món dựa vào tên quán, tên món hoặc caption TikTok
-// Ưu tiên cụm từ dài hơn (ví dụ "bánh mì" -> rice thay vì khớp nhầm "mì" -> noodle)
+// Tự động đoán nhóm món ăn dựa vào tên quán, tên món hoặc caption
 export function detectFoodCategory(text: string): FoodCategory {
   const normalized = stripVietnameseAccents(text);
   if (!normalized) return 'other';
@@ -46,14 +45,36 @@ export function detectFoodCategory(text: string): FoodCategory {
   return bestCategory;
 }
 
+// Tự động đoán nhóm địa điểm đi chơi dựa vào tên / caption
+export function detectHangoutCategory(text: string): HangoutCategory {
+  const normalized = stripVietnameseAccents(text);
+  if (!normalized) return 'other';
+
+  let bestCategory: HangoutCategory = 'other';
+  let bestLength = 0;
+
+  for (const category of HANGOUT_CATEGORIES) {
+    if (category.id === 'other') continue;
+    for (const keyword of category.keywords) {
+      const kwAscii = stripVietnameseAccents(keyword);
+      if (kwAscii.length > bestLength && matchesWholePhrase(normalized, kwAscii)) {
+        bestLength = kwAscii.length;
+        bestCategory = category.id;
+      }
+    }
+  }
+
+  return bestCategory;
+}
+
 export interface ResolvedSpotImage {
   src: string;
   tier: 'custom' | 'tiktok' | 'anime_fallback';
 }
 
-// Cơ chế chọn ảnh 3 tầng: Ảnh chụp WebP -> Ảnh bìa TikTok -> Ảnh anime 2D offline
+// Cơ chế chọn ảnh 3 tầng: Ảnh chụp WebP -> Ảnh bìa bài viết -> Ảnh anime 2D offline
 export function resolveSpotImage(
-  spot: Pick<Spot, 'customPhoto' | 'tiktokThumbnail' | 'category'>
+  spot: Pick<Spot, 'customPhoto' | 'tiktokThumbnail' | 'category'> & { domain?: SpotDomain }
 ): ResolvedSpotImage {
   if (spot.customPhoto?.trim()) {
     return {
@@ -70,7 +91,7 @@ export function resolveSpotImage(
   }
 
   return {
-    src: getCategoryMeta(spot.category).fallbackImage,
+    src: getCategoryMeta(spot.category, spot.domain).fallbackImage,
     tier: 'anime_fallback',
   };
 }

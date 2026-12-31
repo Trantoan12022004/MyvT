@@ -1,4 +1,4 @@
-import { FoodCategory, Spot } from '@/types/models';
+import { SourcePlatform, Spot, SpotCategory, SpotDomain } from '@/types/models';
 import { GeoPoint } from '@/utils/radiusRandomizer';
 
 export interface SuggestedDishPayload {
@@ -7,21 +7,27 @@ export interface SuggestedDishPayload {
   note?: string;
 }
 
-export interface TikTokExtractResult {
+export interface LinkAnalyzeResult {
+  sourcePlatform: SourcePlatform;
   resolvedUrl: string;
   caption: string;
   authorName: string;
   thumbnailUrl: string;
+  suggestedDomain: SpotDomain;
   suggestedName: string;
   suggestedAddress: string;
   suggestedDishes: SuggestedDishPayload[];
   suggestedPriceRange: string;
-  suggestedCategory: FoodCategory;
+  suggestedCategory: SpotCategory;
   suggestedSummary?: string;
   suggestedLat: number | null;
   suggestedLng: number | null;
   aiUsed?: boolean;
+  mediaMode?: 'video' | 'images' | 'text';
+  analyzedImagesCount?: number;
 }
+
+export type TikTokExtractResult = LinkAnalyzeResult;
 
 export interface GeocodeResult {
   displayName: string;
@@ -98,15 +104,20 @@ export const apiClient = {
     );
   },
 
-  extractTikTok(tiktokUrl: string, nearCoords?: GeoPoint | null) {
-    const params = new URLSearchParams({ url: tiktokUrl });
+  // Phân tích mọi loại link (TikTok video/ảnh, Threads ảnh/video, FB/IG, Maps, Web) bằng Gemini AI
+  analyzeLink(rawUrl: string, nearCoords?: GeoPoint | null) {
+    const params = new URLSearchParams({ url: rawUrl });
     if (nearCoords) {
       params.set('lat', String(nearCoords.lat));
       params.set('lng', String(nearCoords.lng));
     }
-    return requestJson<TikTokExtractResult>(`/api/tiktok?${params.toString()}`, {
+    return requestJson<LinkAnalyzeResult>(`/api/analyze-link?${params.toString()}`, {
       method: 'GET',
     });
+  },
+
+  extractTikTok(tiktokUrl: string, nearCoords?: GeoPoint | null) {
+    return apiClient.analyzeLink(tiktokUrl, nearCoords);
   },
 
   geocodeAddress(query: string, nearCoords?: GeoPoint | null) {

@@ -1,4 +1,4 @@
-import { Dish, FoodCategory, Spot, SpotStatus } from '@/types/models';
+import { Dish, Spot, SpotCategory, SpotStatus } from '@/types/models';
 
 export interface GeoPoint {
   lat: number;
@@ -14,7 +14,7 @@ export interface RandomFilterCriteria {
   radiusKm: number | null; // null = không giới hạn khoảng cách
   mode: RandomMode;
   status: SpotStatus | 'all';
-  categories: FoodCategory[]; // rỗng = tất cả nhóm món
+  categories: SpotCategory[]; // rỗng = tất cả nhóm
   priceTier?: PriceTier;
   avoidRecentDays: number; // mặc định 7 ngày (0 = tắt lọc chống lặp)
   nowMs?: number;

@@ -6,6 +6,8 @@ export interface SpotRow {
   address: string;
   lat: number | null;
   lng: number | null;
+  domain?: string;
+  source_platform?: string;
   category: string;
   status: string;
   price_range: string;
@@ -50,6 +52,8 @@ export interface SpotPayload {
   address?: string;
   lat?: number | null;
   lng?: number | null;
+  domain?: string;
+  sourcePlatform?: string;
   category?: string;
   status?: string;
   priceRange?: string;
@@ -70,10 +74,26 @@ export interface SpotPayload {
 function parseTags(raw: string): string[] {
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
   } catch {
     return [];
   }
+}
+
+function inferPlatform(url: string, explicit?: string): string {
+  if (explicit?.trim()) return explicit.trim();
+  const u = (url || '').toLowerCase();
+  if (!u) return 'manual';
+  if (u.includes('tiktok.com')) return 'tiktok';
+  if (u.includes('threads.com') || u.includes('threads.net')) return 'threads';
+  if (u.includes('facebook.com') || u.includes('fb.watch') || u.includes('fb.com')) {
+    return 'facebook';
+  }
+  if (u.includes('instagram.com')) return 'instagram';
+  if (u.includes('google.com/maps') || u.includes('maps.app.goo.gl')) return 'maps';
+  return /^https?:\/\//i.test(u) ? 'web' : 'manual';
 }
 
 export function mapRowsToSpots(spotRows: SpotRow[], dishRows: DishRow[]) {
@@ -99,6 +119,8 @@ export function mapRowsToSpots(spotRows: SpotRow[], dishRows: DishRow[]) {
     address: row.address ?? '',
     lat: row.lat ?? null,
     lng: row.lng ?? null,
+    domain: row.domain === 'hangout' ? 'hangout' : 'food',
+    sourcePlatform: inferPlatform(row.tiktok_url ?? '', row.source_platform),
     category: row.category || 'other',
     status: row.status === 'visited' ? 'visited' : 'wishlist',
     priceRange: row.price_range ?? '',
@@ -117,7 +139,7 @@ export function mapRowsToSpots(spotRows: SpotRow[], dishRows: DishRow[]) {
   }));
 }
 
-// Tạo tập câu lệnh batch để lưu nguyên tử quán + danh sách món vào D1
+// Tạo tập câu lệnh batch để lưu nguyên tử quán/điểm chơi + danh sách món/hoạt động vào D1
 export function buildUpsertSpotStatements(
   db: D1Database,
   payload: SpotPayload,
@@ -126,19 +148,23 @@ export function buildUpsertSpotStatements(
   const spotId = payload.id;
   const createdAt = payload.createdAt ?? nowMs;
   const updatedAt = payload.updatedAt ?? nowMs;
+  const domain = payload.domain === 'hangout' ? 'hangout' : 'food';
+  const sourcePlatform = inferPlatform(payload.tiktokUrl ?? '', payload.sourcePlatform);
 
   const upsertSpot = db
     .prepare(
       `INSERT INTO spots (
-        id, name, address, lat, lng, category, status, price_range,
+        id, name, address, lat, lng, domain, source_platform, category, status, price_range,
         tiktok_url, tiktok_author, tiktok_caption, tiktok_thumbnail, custom_photo,
         overall_rating, tags_json, added_by, last_eaten_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         address = excluded.address,
         lat = excluded.lat,
         lng = excluded.lng,
+        domain = excluded.domain,
+        source_platform = excluded.source_platform,
         category = excluded.category,
         status = excluded.status,
         price_range = excluded.price_range,
@@ -159,6 +185,8 @@ export function buildUpsertSpotStatements(
       payload.address?.trim() ?? '',
       payload.lat ?? null,
       payload.lng ?? null,
+      domain,
+      sourcePlatform,
       payload.category ?? 'other',
       payload.status === 'visited' ? 'visited' : 'wishlist',
       payload.priceRange?.trim() ?? '',

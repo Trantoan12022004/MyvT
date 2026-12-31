@@ -20,7 +20,7 @@ import {
   PushState,
   sendTestPush,
 } from '@/services/pushClient';
-import { FoodCategory, Spot } from '@/types/models';
+import { getSpotDomain, Spot, SpotCategory } from '@/types/models';
 import { getCategoryMeta } from '@/values/categories';
 import { STRINGS } from '@/values/strings';
 import { AVATAR_ASSETS, DORAEMON_ASSETS } from '@/values/theme';
@@ -77,8 +77,9 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
   };
 
   const stats = useMemo(() => {
+    const foodCount = spots.filter((s) => getSpotDomain(s) === 'food').length;
+    const hangoutCount = spots.filter((s) => getSpotDomain(s) === 'hangout').length;
     const visited = spots.filter((s) => s.status === 'visited');
-    const wishlist = spots.filter((s) => s.status === 'wishlist');
     const totalDishes = spots.reduce((sum, s) => sum + s.dishes.length, 0);
 
     const rated = spots.filter((s) => s.overallRating > 0);
@@ -87,12 +88,12 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
         ? rated.reduce((sum, s) => sum + s.overallRating, 0) / rated.length
         : 0;
 
-    // Tìm nhóm món xuất hiện nhiều nhất của 2 bạn
-    const counts = new Map<FoodCategory, number>();
+    // Tìm nhóm xuất hiện nhiều nhất của 2 bạn
+    const counts = new Map<SpotCategory, number>();
     for (const spot of spots) {
       counts.set(spot.category, (counts.get(spot.category) ?? 0) + 1);
     }
-    let topCategory: FoodCategory | null = null;
+    let topCategory: SpotCategory | null = null;
     let maxCount = 0;
     counts.forEach((count, cat) => {
       if (count > maxCount) {
@@ -106,9 +107,9 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
       .slice(0, 5);
 
     return {
-      total: spots.length,
+      foodCount,
+      hangoutCount,
       visitedCount: visited.length,
-      wishlistCount: wishlist.length,
       totalDishes,
       avgRating,
       topCategory,
@@ -187,19 +188,19 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
   return (
     <BaseScreenLayout header={headerNode}>
       <div className="space-y-4 mt-1">
-        {/* 4 thẻ số liệu thống kê */}
+        {/* 4 thẻ số liệu thống kê 2 lĩnh vực Ăn uống & Đi chơi */}
         <div className="grid grid-cols-2 gap-2.5">
           <BaseCard tone="blue" padding="sm" className="text-center">
-            <p className="text-2xl font-black text-doraemon-blue">{stats.total}</p>
+            <p className="text-2xl font-black text-doraemon-blue">{stats.foodCount}</p>
             <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statTotalSpots}</p>
+          </BaseCard>
+          <BaseCard tone="pink" padding="sm" className="text-center">
+            <p className="text-2xl font-black text-doraemon-pink-dark">{stats.hangoutCount}</p>
+            <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statHangouts}</p>
           </BaseCard>
           <BaseCard tone="green" padding="sm" className="text-center">
             <p className="text-2xl font-black text-doraemon-green">{stats.visitedCount}</p>
             <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statVisited}</p>
-          </BaseCard>
-          <BaseCard tone="pink" padding="sm" className="text-center">
-            <p className="text-2xl font-black text-doraemon-pink-dark">{stats.wishlistCount}</p>
-            <p className="text-xs font-bold text-doraemon-ink">{STRINGS.diary.statWishlist}</p>
           </BaseCard>
           <BaseCard tone="yellow" padding="sm" className="text-center">
             <p className="text-2xl font-black text-doraemon-dorayaki">{stats.totalDishes}</p>

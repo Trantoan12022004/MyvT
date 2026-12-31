@@ -14,7 +14,7 @@ import { BaseButton, BaseCard, BaseScreenLayout, DorayakiRating, TikTokBadge } f
 import { useSpots } from '@/context/SpotsContext';
 import { buildDirectionsUrl } from '@/hooks/useGeolocation';
 import { resolveSpotImage } from '@/services/imageFallback';
-import { Dish, Spot } from '@/types/models';
+import { detectSourcePlatformFromUrl, Dish, getSpotDomain, Spot } from '@/types/models';
 import { formatDistanceKm, GeoPoint, haversineDistanceKm } from '@/utils/radiusRandomizer';
 import { getCategoryMeta } from '@/values/categories';
 import { STRINGS } from '@/values/strings';
@@ -43,8 +43,12 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
   const [newDishName, setNewDishName] = useState('');
   const [newDishPrice, setNewDishPrice] = useState('');
 
+  const domain = getSpotDomain(spot);
+  const isHangout = domain === 'hangout';
   const resolvedImg = resolveSpotImage(spot);
-  const categoryMeta = getCategoryMeta(spot.category);
+  const categoryMeta = getCategoryMeta(spot.category, domain);
+  const platform = spot.sourcePlatform || detectSourcePlatformFromUrl(spot.tiktokUrl);
+  const platformLabel = STRINGS.platforms[platform] || STRINGS.badges.tiktok;
 
   const distanceKm =
     userCoords && spot.lat !== null && spot.lng !== null
@@ -154,13 +158,24 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
         {/* Ảnh cover lớn 3 tầng */}
         <div className="relative rounded-3xl overflow-hidden border-2 border-white shadow-card bg-doraemon-blue-soft">
           <img src={resolvedImg.src} alt={spot.name} className="w-full h-56 object-cover" />
-          <div className="absolute top-3 left-3 flex items-center gap-2">
+          <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+            <span
+              className={`px-2.5 py-1 rounded-full text-xs font-black text-white shadow-md ${
+                isHangout ? 'bg-doraemon-pink' : 'bg-doraemon-blue'
+              }`}
+            >
+              {isHangout ? `🚪 ${STRINGS.domains.hangout}` : `🎒 ${STRINGS.domains.food}`}
+            </span>
             <span
               className={`px-3 py-1 rounded-full text-xs font-black text-white shadow-md ${
                 spot.status === 'visited' ? 'bg-doraemon-green' : 'bg-doraemon-pink'
               }`}
             >
-              {spot.status === 'visited' ? STRINGS.badges.visited : STRINGS.badges.wishlist}
+              {spot.status === 'visited'
+                ? isHangout
+                  ? STRINGS.badges.visitedHangout
+                  : STRINGS.badges.visited
+                : STRINGS.badges.wishlist}
             </span>
             <span className="px-2.5 py-1 rounded-full bg-white/95 text-doraemon-ink text-xs font-extrabold shadow-sm">
               {categoryMeta.label}
@@ -168,7 +183,7 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
           </div>
           {spot.tiktokUrl && (
             <div className="absolute bottom-3 right-3">
-              <TikTokBadge label={spot.tiktokAuthor || STRINGS.badges.tiktok} />
+              <TikTokBadge label={spot.tiktokAuthor ? `${platformLabel} · ${spot.tiktokAuthor}` : platformLabel} />
             </div>
           )}
         </div>
@@ -252,6 +267,8 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
             >
               {spot.status === 'visited'
                 ? STRINGS.detail.markWishlistBtn
+                : isHangout
+                ? STRINGS.detail.markVisitedHangoutBtn
                 : STRINGS.detail.markVisitedBtn}
             </BaseButton>
           )}
@@ -266,6 +283,8 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
           >
             {spot.status === 'visited'
               ? STRINGS.detail.markWishlistBtn
+              : isHangout
+              ? STRINGS.detail.markVisitedHangoutBtn
               : STRINGS.detail.markVisitedBtn}
           </BaseButton>
         )}
@@ -296,14 +315,17 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
           </BaseCard>
         )}
 
-        {/* Danh sách từng món ăn & chấm điểm riêng từng món */}
+        {/* Danh sách từng món ăn hoặc hoạt động/trò chơi & chấm điểm riêng */}
         <BaseCard className="space-y-3">
           <h2 className="text-sm font-black text-doraemon-ink">
-            {STRINGS.detail.dishesSectionTitle} ({spot.dishes.length})
+            {isHangout ? STRINGS.detail.activitiesSectionTitle : STRINGS.detail.dishesSectionTitle} (
+            {spot.dishes.length})
           </h2>
 
           {spot.dishes.length === 0 ? (
-            <p className="text-xs text-doraemon-muted">{STRINGS.detail.noDishesYet}</p>
+            <p className="text-xs text-doraemon-muted">
+              {isHangout ? STRINGS.detail.noActivitiesYet : STRINGS.detail.noDishesYet}
+            </p>
           ) : (
             <div className="space-y-2.5">
               {spot.dishes.map((dish) => (
@@ -360,7 +382,11 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
               type="text"
               value={newDishName}
               onChange={(e) => setNewDishName(e.target.value)}
-              placeholder={STRINGS.detail.quickAddDishPlaceholder}
+              placeholder={
+                isHangout
+                  ? STRINGS.detail.quickAddActivityPlaceholder
+                  : STRINGS.detail.quickAddDishPlaceholder
+              }
               className="flex-1 h-10 px-3 rounded-xl bg-doraemon-cream border border-doraemon-border text-xs font-bold focus:outline-none focus:border-doraemon-blue"
             />
             <input
