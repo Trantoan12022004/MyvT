@@ -3,6 +3,7 @@ import {
   Camera,
   CheckCircle2,
   Crosshair,
+  ExternalLink,
   Link2,
   Loader2,
   MapPin,
@@ -87,6 +88,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
   const [isGeocoding, setIsGeocoding] = useState(false);
   const [geoSuggestions, setGeoSuggestions] = useState<GeocodeResult[]>([]);
   const [geoError, setGeoError] = useState('');
+  const [showMapPreview, setShowMapPreview] = useState(false);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -212,6 +214,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     setExtractNotice('');
     setGeoSuggestions([]);
     setGeoError('');
+    setShowMapPreview(false);
     setFormError('');
   }, [open, initialSpot, initialTikTokUrl]);
 
@@ -247,12 +250,20 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     const query = address.trim();
     if (!query) return;
 
+    // Mở ngay khung bản đồ Google Maps search trực tiếp địa chỉ vừa nhập
+    setShowMapPreview(true);
+
     const directCoords = parseGoogleMapsCoords(query);
     if (directCoords) {
       setLat(directCoords.lat);
       setLng(directCoords.lng);
+      setGeoError('');
       return;
     }
+
+    const isGoogleMapsLink = /^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.com\/maps)/i.test(
+      query
+    );
 
     setIsGeocoding(true);
     setGeoError('');
@@ -260,12 +271,17 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
       const { results } = await apiClient.geocodeAddress(query, userCoords);
       if (results.length === 0) {
         setGeoError(STRINGS.addModal.geocodeEmpty);
-      } else if (results.length === 1) {
-        setAddress(results[0].displayName);
+      } else if (results.length === 1 || isGoogleMapsLink) {
+        // Nếu người dùng dán link Google Maps -> thay bằng tên địa điểm thật; nếu nhập địa chỉ cụ thể -> giữ nguyên số nhà, chỉ gắn tọa độ
+        if (isGoogleMapsLink) {
+          setAddress(results[0].displayName);
+        }
         setLat(results[0].lat);
         setLng(results[0].lng);
         setGeoSuggestions([]);
       } else {
+        setLat(results[0].lat);
+        setLng(results[0].lng);
         setGeoSuggestions(results);
       }
     } catch {
@@ -653,7 +669,41 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
             </div>
           )}
 
-          {geoError && <p className="text-[11px] font-bold text-doraemon-red">{geoError}</p>}
+          {/* Khung Google Maps trực tiếp ngay trong form khi bấm "Tìm trên Google Maps" */}
+          {showMapPreview && address.trim() && (
+            <div className="rounded-2xl overflow-hidden border border-doraemon-border bg-doraemon-blue-soft">
+              <iframe
+                key={`${address.trim()}-${lat ?? ''}-${lng ?? ''}`}
+                title={STRINGS.addModal.googleMapsPreviewTitle}
+                src={`https://maps.google.com/maps?q=${encodeURIComponent(
+                  /^https?:\/\//i.test(address.trim()) && lat !== null && lng !== null
+                    ? `${lat},${lng}`
+                    : address.trim()
+                )}&hl=vi&z=16&output=embed`}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="w-full h-44 border-0"
+              />
+              <div className="px-3 py-2 bg-white flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-doraemon-muted truncate">{address.trim()}</span>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    /^https?:\/\//i.test(address.trim()) && lat !== null && lng !== null
+                      ? `${lat},${lng}`
+                      : address.trim()
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-extrabold text-doraemon-blue shrink-0"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>{STRINGS.addModal.openGoogleMapsBtn}</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {geoError && <p className="text-[11px] font-bold text-doraemon-dorayaki">{geoError}</p>}
         </div>
 
         {/* Danh sách các món ăn nên thử tại quán */}

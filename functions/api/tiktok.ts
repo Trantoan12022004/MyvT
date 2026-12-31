@@ -502,7 +502,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     let suggestedLng: number | null = null;
     const geoQuery = suggestedAddress || suggestedName;
     if (geoQuery.length >= 4) {
-      const geoResults = await forwardGeocode(geoQuery, nearLat, nearLng);
+      const geoResults = await forwardGeocode(
+        geoQuery,
+        nearLat,
+        nearLng,
+        env.GOOGLE_MAPS_API_KEY
+      );
       if (geoResults.length > 0) {
         suggestedLat = geoResults[0].lat;
         suggestedLng = geoResults[0].lng;
