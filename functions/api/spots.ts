@@ -6,6 +6,7 @@ import {
   SpotRow,
 } from './_spotMapper';
 import { Env, errorResponse, jsonResponse } from './_types';
+import { broadcastWebPush } from './_webPush';
 
 // GET /api/spots — Lấy toàn bộ danh sách quán kèm món ăn (mới cập nhật xếp trước)
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
@@ -24,8 +25,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   }
 };
 
-// POST /api/spots — Thêm mới hoặc cập nhật quán ăn kèm danh sách món
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+// POST /api/spots — Thêm mới quán ăn & tự động gửi thông báo Web Push tới máy 2 người
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   try {
     const body = (await request.json()) as Partial<SpotPayload>;
     if (!body.name?.trim()) {
@@ -41,8 +42,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       updatedAt: body.updatedAt ?? nowMs,
     };
 
+    const existing = await env.DB.prepare('SELECT id FROM spots WHERE id = ?')
+      .bind(payload.id)
+      .first();
+
     const statements = buildUpsertSpotStatements(env.DB, payload, nowMs);
     await env.DB.batch(statements);
+
+    // Nếu là quán mới thêm -> bắn Web Push ngầm tới điện thoại của 2 bạn
+    if (!existing) {
+      const actor = payload.addedBy?.trim() || 'Túi thần kỳ';
+      const firstDish = payload.dishes?.[0]?.name?.trim();
+      const bodyParts = [
+        payload.name,
+        firstDish ? `Món: ${firstDish}` : '',
+        payload.address?.trim() || '',
+      ].filter(Boolean);
+
+      waitUntil(
+        broadcastWebPush(env, {
+          title: `MyvT • ${actor} vừa thêm quán mới!`,
+          body: bodyParts.join(' • '),
+          url: '/',
+          tag: `spot-${payload.id}`,
+        })
+      );
+    }
 
     return jsonResponse({ ok: true, id: payload.id, updatedAt: payload.updatedAt }, 201);
   } catch {

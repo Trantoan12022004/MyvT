@@ -219,9 +219,37 @@ export function parseVietnameseFoodInfo(
 
   return {
     suggestedName,
-    suggestedAddress,
+    suggestedAddress: normalizeAddressForMaps(suggestedAddress),
     suggestedDishes,
     suggestedPriceRange,
     suggestedCategory,
   };
+}
+
+// Chuẩn hóa địa chỉ để Google Maps tìm chính xác (lọc mã Plus Code lạ & cụm định hướng "đối diện / nằm cạnh / gần...")
+export function normalizeAddressForMaps(rawAddress: string): string {
+  let clean = (rawAddress ?? '').trim();
+  if (!clean) return '';
+
+  // 1. Xóa mã Plus Code kiểu "2R6J5HC," hoặc "2R6J+5HC," ở đầu địa chỉ
+  clean = clean.replace(/^[A-Z0-9]{4,8}(?:\+[A-Z0-9]{2,4})?\s*[,\-–]?\s*/i, '');
+
+  // 2. Xóa các cụm từ chỉ vị trí tương đối ở đầu để Google Maps định vị đúng số nhà/địa điểm mốc
+  clean = clean.replace(
+    /^(?:quán\s+)?(?:nằm\s+)?(?:ở\s+)?(?:ngay\s+)?(?:đối\s+diện|bên\s+cạnh|nằm\s+cạnh|sát\s+cạnh|sát\s+vách|cạnh\s+bên|cạnh|kế\s+bên|kế|gần\s+ngay|gần|đầu|cuối|trong|trước\s+cửa|trước\s+cổng|sau\s+lưng|vỉa\s+hè|ngã\s+tư\s+gần)\s+(?:số\s+nhà\s+|số\s+)?/iu,
+    ''
+  );
+
+  // 3. Xóa phần chú thích trong ngoặc đơn thừa kiểu "(gửi xe bên cạnh)"
+  clean = clean.replace(/\([^)]{3,60}\)/g, ' ');
+
+  // 4. Chuẩn hóa dấu phẩy và khoảng trắng
+  clean = clean
+    .replace(/\s*,\s*/g, ', ')
+    .replace(/,{2,}/g, ',')
+    .replace(/\s+/g, ' ')
+    .replace(/^[,\s-]+|[,\s-]+$/g, '')
+    .trim();
+
+  return clean;
 }

@@ -51,7 +51,7 @@ export const SpotDetailScreen: React.FC<SpotDetailScreenProps> = ({
       ? haversineDistanceKm(userCoords, { lat: spot.lat, lng: spot.lng })
       : null;
 
-  const directionsUrl = buildDirectionsUrl(spot.name, spot.address);
+  const directionsUrl = buildDirectionsUrl(spot.address, spot.name);
 
   const handleToggleStatus = async () => {
     const nextStatus = spot.status === 'visited' ? 'wishlist' : 'visited';

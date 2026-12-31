@@ -28,7 +28,7 @@ export const RandomResultModal: React.FC<RandomResultModalProps> = ({
   const { spot, dish, distanceKm } = candidate;
   const resolvedImage = resolveSpotImage(spot);
   const categoryMeta = getCategoryMeta(spot.category);
-  const directionsUrl = buildDirectionsUrl(spot.name, spot.address);
+  const directionsUrl = buildDirectionsUrl(spot.address, spot.name);
 
   return (
     <BaseModal open={Boolean(candidate)} title={STRINGS.random.resultBadge} onClose={onClose}>

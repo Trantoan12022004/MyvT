@@ -6,12 +6,12 @@ export type GpsStatus = 'locating' | 'ready' | 'denied' | 'error';
 
 const LAST_GPS_STORAGE_KEY = 'myvt_last_real_gps_v1';
 
-// Chỉ gửi Tên quán + Địa chỉ quán sang Google Maps để tìm đường (KHÔNG gửi kèm định vị hiện tại)
-export function buildDirectionsUrl(spotName: string, address: string): string {
-  const destination = [spotName.trim(), address.trim()].filter(Boolean).join(', ');
+// Chỉ truyền ĐỊA CHỈ QUÁN sang Google Maps để chỉ đường (KHÔNG kèm tên quán, KHÔNG gửi định vị hiện tại)
+export function buildDirectionsUrl(address: string, fallbackName = ''): string {
+  const destination = address.trim() || fallbackName.trim() || 'Vietnam';
   const params = new URLSearchParams({
     api: '1',
-    destination: destination || 'Vietnam',
+    destination,
   });
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }

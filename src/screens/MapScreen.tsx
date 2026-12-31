@@ -19,12 +19,13 @@ interface MapScreenProps {
 
 const RADIUS_OPTIONS: Array<number | null> = [null, 1, 2, 3, 5, 10];
 
-// Tạo URL Google Maps Embed chính chủ (ưu tiên Tên quán + Địa chỉ quán để hiện đúng quán ăn)
+// Tạo URL Google Maps Embed chính chủ (chỉ ưu tiên ĐỊA CHỈ QUÁN để tìm chính xác vị trí)
 function buildGoogleMapsEmbedUrl(spot: Spot | null, userCoords: GeoPoint | null): string {
   if (spot) {
-    const textQuery = [spot.name.trim(), spot.address.trim()].filter(Boolean).join(', ');
     const query =
-      textQuery || (spot.lat !== null && spot.lng !== null ? `${spot.lat},${spot.lng}` : 'Vietnam');
+      spot.address.trim() ||
+      spot.name.trim() ||
+      (spot.lat !== null && spot.lng !== null ? `${spot.lat},${spot.lng}` : 'Vietnam');
     return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&hl=vi&z=16&output=embed`;
   }
   if (userCoords) {
@@ -77,7 +78,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   );
 
   const externalMapUrl = selectedSpot
-    ? buildDirectionsUrl(selectedSpot.name, selectedSpot.address)
+    ? buildDirectionsUrl(selectedSpot.address, selectedSpot.name)
     : 'https://www.google.com/maps';
 
   const handleMyLocation = () => {
@@ -184,7 +185,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                 </p>
                 <div className="flex gap-1.5 mt-2">
                   <a
-                    href={buildDirectionsUrl(selectedSpot.name, selectedSpot.address)}
+                    href={buildDirectionsUrl(selectedSpot.address, selectedSpot.name)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1"

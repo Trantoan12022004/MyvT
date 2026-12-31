@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVietnameseFoodInfo } from '../tiktokParser';
+import { normalizeAddressForMaps, parseVietnameseFoodInfo } from '../tiktokParser';
 
 describe('tiktokParser — Phân tích caption & POI TikTok tiếng Việt', () => {
   it('tách đúng tên quán, món ăn, địa chỉ có biểu tượng 📍 và tầm giá', () => {
@@ -46,5 +46,17 @@ describe('tiktokParser — Phân tích caption & POI TikTok tiếng Việt', () 
 
     const parsedHn = parseVietnameseFoodInfo('The Canteen cơm trưa kiểu Thái #reviewhanoi #hanoiangi');
     expect(parsedHn.suggestedAddress).toBe('Hà Nội');
+  });
+
+  it('chuẩn hóa địa chỉ thông minh (đối diện, nằm cạnh, đầu ngõ, Plus Code) để Google Maps tìm chính xác', () => {
+    expect(normalizeAddressForMaps('Đối diện số 120 Xã Đàn, Đống Đa, Hà Nội')).toBe(
+      '120 Xã Đàn, Đống Đa, Hà Nội'
+    );
+    expect(normalizeAddressForMaps('Nằm cạnh 45 Cầu Giấy, Hà Nội (gửi xe miễn phí)')).toBe(
+      '45 Cầu Giấy, Hà Nội'
+    );
+    expect(normalizeAddressForMaps('2R6J5HC, Ngõ 4C Phố Đặng Văn Ngữ, Đống Đa, Hà Nội')).toBe(
+      'Ngõ 4C Phố Đặng Văn Ngữ, Đống Đa, Hà Nội'
+    );
   });
 });

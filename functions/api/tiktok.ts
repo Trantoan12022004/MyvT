@@ -1,4 +1,8 @@
-import { parseVietnameseFoodInfo, TikTokPoiInfo } from '../../src/utils/tiktokParser';
+import {
+  normalizeAddressForMaps,
+  parseVietnameseFoodInfo,
+  TikTokPoiInfo,
+} from '../../src/utils/tiktokParser';
 import { forwardGeocode } from './geocode';
 import { Env, errorResponse, jsonResponse } from './_types';
 
@@ -24,6 +28,7 @@ interface SuggestedDish {
 interface GeminiFoodResult {
   spotName?: string;
   address?: string;
+  locationHint?: string;
   category?: string;
   priceRange?: string;
   dishes?: Array<{ name?: string; priceVnd?: number; note?: string }>;
@@ -53,14 +58,18 @@ Hãy XEM KỸ mọi chữ/biển hiệu/địa chỉ hiện trên màn hình vid
 
 Quy tắc bắt buộc:
 1. Tên quán (spotName): Ghi đúng tên quán xuất hiện trong video/biển hiệu/caption. Nếu là quán vỉa hè không tên, đặt tên ngắn gọn theo món chính + tên đường.
-2. Địa chỉ (address): Trích xuất địa chỉ ĐẦY ĐỦ NHẤT có thể (số nhà, ngõ/hẻm, tên đường, phường/quận, thành phố).
-   - RẤT QUAN TRỌNG: Nếu trong video chỉ đọc số nhà & tên đường (ví dụ "104 ngõ 4C Đặng Văn Ngữ") mà thiếu tên Quận/Thành phố, hãy kiểm tra hashtag (ví dụ #reviewhanoi, #hanoiangi -> Hà Nội; #saigon, #tphcm -> TP.HCM; #danang -> Đà Nẵng) hoặc kiến thức địa lý Việt Nam về con đường đó để TỰ BỔ SUNG ĐẦY ĐỦ Quận và Thành phố (ví dụ: "104 ngõ 4C Đặng Văn Ngữ, Đống Đa, Hà Nội").
+2. Địa chỉ chuẩn Google Maps (address): Trích xuất địa chỉ SẠCH, ĐẦY ĐỦ NHẤT để dán thẳng vào Google Maps tìm ra đúng chỗ (số nhà, ngõ/hẻm, tên đường, phường/quận, thành phố).
+   - QUAN TRỌNG VỀ ĐỊA CHỈ TƯƠNG ĐỐI: Nếu video nói "đối diện 120 Xã Đàn", "nằm cạnh số 45 Cầu Giấy", "bên cạnh Circle K 88 Lê Lợi", "đầu ngõ 4C Đặng Văn Ngữ", "trước cổng trường Đại học Bách Khoa":
+     + Trong trường "address": BỎ các chữ "đối diện", "nằm cạnh", "bên cạnh", "gần", "sát vách", "đầu ngõ", KHÔNG ghi mã Plus Code lạ (như 2R6J5HC) — chỉ ghi địa chỉ mốc chuẩn Google Maps tìm được ngay (vd: "120 Xã Đàn, Đống Đa, Hà Nội" hoặc "45 Cầu Giấy, Cầu Giấy, Hà Nội" hoặc "Ngõ 4C Đặng Văn Ngữ, Đống Đa, Hà Nội").
+     + Trong trường "locationHint": Giữ lại ghi chú hướng dẫn gốc (vd: "Quán nằm đối diện số 120 Xã Đàn") để người đi ăn tới gần dễ nhận ra quán.
+   - RẤT QUAN TRỌNG VỀ THÀNH PHỐ: Nếu trong video thiếu tên Quận/Thành phố, hãy xem hashtag (vd #reviewhanoi, #hanoiangi -> Hà Nội; #saigon, #tphcm -> TP.HCM; #danang -> Đà Nẵng) hoặc kiến thức địa lý Việt Nam để TỰ BỔ SUNG ĐẦY ĐỦ Quận và Thành phố.
 3. Danh sách món (dishes): Liệt kê tất cả các món ăn cụ thể được review hoặc hiển thị giá trong video, kèm giá VNĐ dạng số nguyên (vd 39000, nếu không rõ để 0) và ghi chú ngắn gọn đặc điểm ngon/topping.
 4. Nhóm món (category): Chọn đúng 1 trong 6 giá trị: "noodle" (bún/phở/mì/hủ tiếu), "drink" (trà sữa/cà phê/đồ uống), "rice" (cơm/bánh mì/xôi/đồ mặn), "hotpot" (lẩu/nướng/ốc/hải sản), "snack" (ăn vặt/chè/kem/bánh tráng/tráng miệng), "other".
 5. Trả về DUY NHẤT 1 JSON hợp lệ theo schema:
 {
   "spotName": "",
   "address": "",
+  "locationHint": "",
   "category": "noodle|drink|rice|hotpot|snack|other",
   "priceRange": "",
   "dishes": [{ "name": "", "priceVnd": 0, "note": "" }],
@@ -442,15 +451,18 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
     const suggestedName =
       aiResult?.spotName?.trim() || fallbackParsed.suggestedName || '';
-    let suggestedAddress =
-      aiResult?.address?.trim() || fallbackParsed.suggestedAddress || '';
+    let suggestedAddress = normalizeAddressForMaps(
+      aiResult?.address?.trim() || fallbackParsed.suggestedAddress || ''
+    );
     const suggestedPriceRange =
       aiResult?.priceRange?.trim() || fallbackParsed.suggestedPriceRange || '';
     const suggestedCategory =
       aiResult?.category && VALID_CATEGORIES.has(aiResult.category)
         ? aiResult.category
         : fallbackParsed.suggestedCategory;
-    const suggestedSummary = aiResult?.summary?.trim() ?? '';
+    const locationHint = aiResult?.locationHint?.trim() ?? '';
+    const baseSummary = aiResult?.summary?.trim() ?? '';
+    const suggestedSummary = [locationHint, baseSummary].filter(Boolean).join(' • ');
 
     // Bù tên thành phố từ hashtag nếu địa chỉ chưa có tên thành phố
     if (

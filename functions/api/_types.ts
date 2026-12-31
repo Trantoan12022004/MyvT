@@ -3,6 +3,8 @@
 export interface Env {
   DB: D1Database;
   GEMINI_API_KEY?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
 }
 
 export const CORS_HEADERS: Record<string, string> = {

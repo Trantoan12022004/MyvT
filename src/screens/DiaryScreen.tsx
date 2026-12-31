@@ -1,14 +1,25 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
+  BellOff,
   Cloud,
   Download,
   LogOut,
   RefreshCw,
+  Send,
+  Share2,
   Upload,
 } from 'lucide-react';
 import { BaseButton, BaseCard, BaseScreenLayout, DorayakiRating } from '@/base';
 import { useSession } from '@/context/SessionContext';
 import { useSpots } from '@/context/SpotsContext';
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+  getPushState,
+  PushState,
+  sendTestPush,
+} from '@/services/pushClient';
 import { FoodCategory, Spot } from '@/types/models';
 import { getCategoryMeta } from '@/values/categories';
 import { STRINGS } from '@/values/strings';
@@ -24,6 +35,46 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
   const { spots, isSyncing, pendingCount, refreshNow, importBackup } = useSpots();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [backupFeedback, setBackupFeedback] = useState('');
+  const [pushState, setPushState] = useState<PushState>('unsubscribed');
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState('');
+
+  useEffect(() => {
+    void getPushState().then(setPushState);
+  }, []);
+
+  const handleTogglePush = async () => {
+    setPushBusy(true);
+    setPushFeedback('');
+    try {
+      if (pushState === 'subscribed') {
+        const next = await disablePushNotifications();
+        setPushState(next);
+      } else {
+        const next = await enablePushNotifications(session?.displayName || 'MyvT');
+        setPushState(next);
+      }
+    } catch {
+      setPushFeedback(STRINGS.diary.pushErrorMsg);
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setPushBusy(true);
+    setPushFeedback('');
+    try {
+      const res = await sendTestPush(session?.displayName || 'MyvT');
+      setPushFeedback(
+        `${STRINGS.diary.pushTestSentPrefix} ${res.sent} ${STRINGS.diary.pushTestSentSuffix}`
+      );
+    } catch {
+      setPushFeedback(STRINGS.diary.pushErrorMsg);
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const stats = useMemo(() => {
     const visited = spots.filter((s) => s.status === 'visited');
@@ -256,6 +307,86 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
               {STRINGS.common.changeProfile}
             </BaseButton>
           </div>
+        </BaseCard>
+
+        {/* Thông báo đẩy miễn phí khi có quán hoặc món mới */}
+        <BaseCard tone="yellow" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <img
+              src={DORAEMON_ASSETS.goldenBell}
+              alt={STRINGS.diary.pushSectionTitle}
+              className="w-6 h-6 object-contain"
+            />
+            <h2 className="text-sm font-black text-doraemon-ink">
+              {STRINGS.diary.pushSectionTitle}
+            </h2>
+          </div>
+
+          <p className="text-xs text-doraemon-ink/80 leading-relaxed">
+            {pushState === 'subscribed'
+              ? STRINGS.diary.pushEnabledDesc
+              : pushState === 'denied'
+              ? STRINGS.diary.pushDeniedDesc
+              : pushState === 'unsupported'
+              ? STRINGS.diary.pushUnsupportedDesc
+              : STRINGS.diary.pushDisabledDesc}
+          </p>
+
+          {pushState !== 'unsupported' && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <BaseButton
+                type="button"
+                variant={pushState === 'subscribed' ? 'outline' : 'primary'}
+                size="sm"
+                fullWidth
+                disabled={pushBusy || pushState === 'denied'}
+                leftIcon={
+                  pushState === 'subscribed' ? (
+                    <BellOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5" />
+                  )
+                }
+                onClick={() => void handleTogglePush()}
+              >
+                {pushState === 'subscribed'
+                  ? STRINGS.diary.pushDisableBtn
+                  : STRINGS.diary.pushEnableBtn}
+              </BaseButton>
+
+              <BaseButton
+                type="button"
+                variant="yellow"
+                size="sm"
+                fullWidth
+                disabled={pushBusy || pushState !== 'subscribed'}
+                leftIcon={<Send className="w-3.5 h-3.5" />}
+                onClick={() => void handleTestPush()}
+              >
+                {STRINGS.diary.pushTestBtn}
+              </BaseButton>
+            </div>
+          )}
+
+          {pushFeedback && (
+            <p className="text-xs font-bold text-doraemon-blue">{pushFeedback}</p>
+          )}
+        </BaseCard>
+
+        {/* Hướng dẫn chia sẻ trực tiếp từ TikTok không cần copy/dán */}
+        <BaseCard tone="blue" className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Share2 className="w-4 h-4 text-doraemon-blue" />
+            <h2 className="text-sm font-black text-doraemon-ink">
+              {STRINGS.diary.shareGuideTitle}
+            </h2>
+          </div>
+          <p className="text-xs text-doraemon-ink/85 leading-relaxed">
+            {STRINGS.diary.shareGuideAndroid}
+          </p>
+          <p className="text-xs text-doraemon-ink/85 leading-relaxed pt-1 border-t border-doraemon-blue/15">
+            {STRINGS.diary.shareGuideIos}
+          </p>
         </BaseCard>
 
         {/* Sao lưu & Khôi phục JSON */}

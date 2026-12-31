@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
+  Bell,
   MapPin,
   Music2,
   RefreshCw,
@@ -13,6 +14,7 @@ import { SpotCard } from '@/components/SpotCard';
 import { useSession } from '@/context/SessionContext';
 import { useSpots } from '@/context/SpotsContext';
 import { GpsStatus } from '@/hooks/useGeolocation';
+import { enablePushNotifications, getPushState, PushState } from '@/services/pushClient';
 import { FoodCategory, Spot, SpotStatus } from '@/types/models';
 import { GeoPoint, haversineDistanceKm } from '@/utils/radiusRandomizer';
 import { FOOD_CATEGORIES } from '@/values/categories';
@@ -47,6 +49,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'nearest'>('newest');
   const [clipboardTikTokUrl, setClipboardTikTokUrl] = useState('');
+  const [pushState, setPushState] = useState<PushState>('subscribed');
+  const [hidePushBanner, setHidePushBanner] = useState(false);
+
+  useEffect(() => {
+    void getPushState().then(setPushState);
+  }, []);
+
+  const handleEnablePushQuick = async () => {
+    try {
+      const next = await enablePushNotifications(session?.displayName || 'MyvT');
+      setPushState(next);
+    } catch {
+      // Người dùng có thể thử lại trong tab Nhật ký
+    }
+  };
 
   // Tự kiểm tra link TikTok trong clipboard khi quay lại ứng dụng (an toàn nếu trình duyệt chặn)
   useEffect(() => {
@@ -167,6 +184,41 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   return (
     <BaseScreenLayout header={headerNode}>
       <div className="space-y-3.5 mt-1">
+        {/* Banner nhắc bật thông báo đẩy khi có quán/món mới (chỉ hiện nếu chưa bật) */}
+        {pushState === 'unsubscribed' && !hidePushBanner && (
+          <div className="rounded-2xl bg-doraemon-yellow-soft border border-doraemon-yellow px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Bell className="w-4 h-4 text-doraemon-dorayaki shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-doraemon-ink truncate">
+                  {STRINGS.home.pushBannerTitle}
+                </p>
+                <p className="text-[11px] text-doraemon-muted truncate">
+                  {STRINGS.home.pushBannerSubtitle}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <BaseButton
+                type="button"
+                variant="yellow"
+                size="sm"
+                onClick={() => void handleEnablePushQuick()}
+              >
+                {STRINGS.home.pushBannerBtn}
+              </BaseButton>
+              <button
+                type="button"
+                onClick={() => setHidePushBanner(true)}
+                aria-label={STRINGS.common.close}
+                className="p-1 text-doraemon-muted hover:text-doraemon-ink"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Banner tự nhận diện link TikTok từ Clipboard hoặc lối tắt dán link nhanh */}
         <div
           onClick={() => onOpenAddWithUrl(clipboardTikTokUrl || undefined)}

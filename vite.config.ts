@@ -7,8 +7,11 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',
-      // Tự động đưa 13 ảnh anime Doraemon vào cache offline
+      // Tự động đưa bộ icon & ảnh Doraemon vào cache offline
       includeAssets: ['assets/doraemon/*.png'],
       manifest: {
         name: 'MyvT — Doraemon Food Diary',
@@ -19,6 +22,16 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
+        // Cho phép chọn trực tiếp MyvT từ nút Chia sẻ (Share) trong app TikTok (Android PWA)
+        share_target: {
+          action: '/?share=1',
+          method: 'GET',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+          },
+        },
         icons: [
           {
             src: '/assets/doraemon/pwa-icon-512.png',
@@ -28,8 +41,7 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        // Tăng ngưỡng cache lên 5MB để đảm bảo cache trọn vẹn ảnh anime chất lượng gốc
+      injectManifest: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
       },

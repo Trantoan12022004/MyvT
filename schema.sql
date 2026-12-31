@@ -38,3 +38,13 @@ CREATE TABLE IF NOT EXISTS dishes (
 
 CREATE INDEX IF NOT EXISTS idx_spots_updated ON spots(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_dishes_spot ON dishes(spot_id);
+
+-- Bảng lưu đăng ký nhận Web Push Notification miễn phí của điện thoại 2 người
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  user_name TEXT DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
