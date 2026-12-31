@@ -24,7 +24,7 @@ self.addEventListener('activate', (event) => {
 // 2. Đăng ký lắng nghe Web Push ĐẦU TIÊN (trước Workbox) để không bao giờ bị lỗi cache chặn thông báo
 self.addEventListener('push', (event) => {
   let payload: PushNotificationPayload = {
-    title: 'MyvT — Có món hoặc điểm chơi mới!',
+    title: 'ToanvMy — Có món hoặc điểm chơi mới!',
     body: 'Mở Túi thần kỳ xem ngay nhé!',
     url: '/',
   };
@@ -48,7 +48,7 @@ self.addEventListener('push', (event) => {
     data: { url: payload.url || '/' },
   };
 
-  event.waitUntil(self.registration.showNotification(payload.title || 'MyvT', options));
+  event.waitUntil(self.registration.showNotification(payload.title || 'ToanvMy', options));
 });
 
 // 3. Bấm vào thông báo sẽ mở thẳng ứng dụng MyvT

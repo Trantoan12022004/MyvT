@@ -14,15 +14,15 @@ export default defineConfig({
       includeManifestIcons: false,
       // Lưu ý: KHÔNG thêm includeAssets trùng với globPatterns bên dưới để tránh lỗi Workbox xung đột revision trong sw.js
       manifest: {
-        name: 'MyvT — Doraemon Food & Hangout Diary',
-        short_name: 'MyvT',
-        description: 'Túi thần kỳ Ăn uống & Cánh cửa Đi chơi của 2 tụi mình',
+        name: 'ToanvMy — Ăn uống & Đi chơi',
+        short_name: 'ToanvMy',
+        description: 'Túi thần kỳ Ăn uống & Cánh cửa Đi chơi của Toàn và My',
         theme_color: '#0096E6',
         background_color: '#F7F9FC',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
-        // Cho phép chọn trực tiếp MyvT từ nút Chia sẻ (Share) trong TikTok / Threads (Android PWA)
+        // Cho phép chọn trực tiếp ToanvMy từ nút Chia sẻ (Share) trong TikTok / Threads (Android PWA)
         share_target: {
           action: '/?share=1',
           method: 'GET',

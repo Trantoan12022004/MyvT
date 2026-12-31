@@ -63,8 +63,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
       const pushPromise = broadcastWebPush(env, {
         title: isHangout
-          ? `MyvT • ${actor} vừa lưu điểm đi chơi mới`
-          : `MyvT • ${actor} vừa thêm quán ăn mới`,
+          ? `ToanvMy • ${actor} vừa lưu điểm đi chơi mới`
+          : `ToanvMy • ${actor} vừa thêm quán ăn mới`,
         body: bodyParts.join(' • '),
         url: '/',
         tag: `spot-${payload.id}-${nowMs}`,

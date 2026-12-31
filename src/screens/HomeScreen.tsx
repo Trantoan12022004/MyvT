@@ -102,7 +102,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const handleEnablePushQuick = async () => {
     try {
-      const next = await enablePushNotifications(session?.displayName || 'MyvT');
+      const next = await enablePushNotifications(session?.displayName || 'ToanvMy');
       setPushState(next);
     } catch {
       // Người dùng có thể thử lại trong tab Nhật ký

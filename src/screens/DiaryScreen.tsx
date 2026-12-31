@@ -51,7 +51,7 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
         const next = await disablePushNotifications();
         setPushState(next);
       } else {
-        const next = await enablePushNotifications(session?.displayName || 'MyvT');
+        const next = await enablePushNotifications(session?.displayName || 'ToanvMy');
         setPushState(next);
       }
     } catch {
@@ -65,7 +65,7 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
     setPushBusy(true);
     setPushFeedback('');
     try {
-      const res = await sendTestPush(session?.displayName || 'MyvT');
+      const res = await sendTestPush(session?.displayName || 'ToanvMy');
       setPushFeedback(
         `${STRINGS.diary.pushTestSentPrefix} ${res.sent} ${STRINGS.diary.pushTestSentSuffix}`
       );
@@ -119,7 +119,7 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
 
   const handleExportJson = () => {
     const payload = {
-      app: 'MyvT',
+      app: 'ToanvMy',
       exportedAt: new Date().toISOString(),
       spots,
     };
@@ -129,7 +129,7 @@ export const DiaryScreen: React.FC<DiaryScreenProps> = ({ onOpenDetail }) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `myvt-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `toanvmy-backup-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };

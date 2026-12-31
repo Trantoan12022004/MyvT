@@ -38,11 +38,11 @@ export const RoomGateScreen: React.FC = () => {
   return (
     <BaseScreenLayout hasBottomTab={false} className="flex flex-col justify-center py-6">
       <div className="flex flex-col items-center text-center mb-6">
-        <div className="w-24 h-24 rounded-full bg-doraemon-blue-soft border-4 border-white shadow-card flex items-center justify-center mb-3 p-2">
+        <div className="w-28 h-28 rounded-[28px] overflow-hidden border-4 border-white shadow-comic-blue mb-3.5">
           <img
-            src={DORAEMON_ASSETS.mascot}
+            src={DORAEMON_ASSETS.pwaIcon}
             alt={STRINGS.app.name}
-            className="w-full h-full object-contain"
+            className="w-full h-full object-cover"
           />
         </div>
         <h1 className="text-2xl font-black text-doraemon-ink tracking-tight">

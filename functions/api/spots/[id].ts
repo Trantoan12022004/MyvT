@@ -55,8 +55,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, request, env, w
 
       pushPromise = broadcastWebPush(env, {
         title: isHangout
-          ? `MyvT • ${actor} vừa lưu điểm đi chơi mới`
-          : `MyvT • ${actor} vừa thêm quán ăn mới`,
+          ? `ToanvMy • ${actor} vừa lưu điểm đi chơi mới`
+          : `ToanvMy • ${actor} vừa thêm quán ăn mới`,
         body: bodyParts.join(' • '),
         url: '/',
         tag: `spot-${spotId}-${nowMs}`,
@@ -66,8 +66,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, request, env, w
       const newestItem = nextDishes[nextDishes.length - 1]?.name?.trim() || '';
       pushPromise = broadcastWebPush(env, {
         title: isHangout
-          ? `MyvT • Có hoạt động mới tại ${payload.name}`
-          : `MyvT • Có món mới tại ${payload.name}`,
+          ? `ToanvMy • Có hoạt động mới tại ${payload.name}`
+          : `ToanvMy • Có món mới tại ${payload.name}`,
         body: newestItem
           ? `${newestItem}${payload.address ? ` • ${payload.address}` : ''}`
           : payload.name,

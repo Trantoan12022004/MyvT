@@ -2,9 +2,9 @@
 
 export const STRINGS = {
   app: {
-    name: 'MyvT',
-    fullName: 'MyvT — Doraemon Food & Hangout Diary',
-    tagline: 'Túi thần kỳ Ăn uống & Cánh cửa Đi chơi của 2 tụi mình',
+    name: 'ToanvMy',
+    fullName: 'ToanvMy — Ăn uống & Đi chơi',
+    tagline: 'Túi thần kỳ Ăn uống & Cánh cửa Đi chơi của Toàn & My',
     spotCountSuffix: 'quán',
     hangoutCountSuffix: 'điểm chơi',
     greetingPrefix: 'Xin chào',
@@ -33,7 +33,7 @@ export const STRINGS = {
     addAriaLabel: 'Thêm link quán ăn hoặc điểm đi chơi mới',
   },
   gate: {
-    title: 'Chào mừng tới MyvT!',
+    title: 'Chào mừng tới ToanvMy!',
     subtitle:
       'Không cần mã phòng rườm rà — chỉ cần nhập tên của bạn và chọn 1 biểu tượng đáng yêu để cùng lưu quán ăn & điểm đi chơi nhé!',
     displayNameLabel: 'Tên hiển thị của bạn',
@@ -294,7 +294,7 @@ export const STRINGS = {
     backBtn: 'Quay lại',
     editBtn: 'Sửa',
     deleteBtn: 'Xóa',
-    confirmDelete: 'Bạn chắc chắn muốn xóa địa điểm này khỏi MyvT chứ?',
+    confirmDelete: 'Bạn chắc chắn muốn xóa địa điểm này khỏi ToanvMy chứ?',
     directionsBtn: 'Chỉ đường',
     openTikTokBtn: 'Xem bài gốc',
     markVisitedBtn: 'Check-in Đã ăn!',
@@ -343,7 +343,7 @@ export const STRINGS = {
     pushDeniedDesc:
       'Trình duyệt đang chặn quyền thông báo. Hãy vào Cài đặt trình duyệt/ứng dụng để cho phép lại nhé.',
     pushUnsupportedDesc:
-      'Trên iPhone, hãy bấm "Thêm vào màn hình chính" từ Safari rồi mở icon MyvT để bật thông báo miễn phí.',
+      'Trên iPhone, hãy bấm "Thêm vào màn hình chính" từ Safari rồi mở icon ToanvMy để bật thông báo miễn phí.',
     pushEnableBtn: 'Bật thông báo',
     pushDisableBtn: 'Tắt thông báo',
     pushTestBtn: 'Gửi thử',
@@ -352,7 +352,7 @@ export const STRINGS = {
     pushErrorMsg: 'Không bật được thông báo lúc này, thử tải lại app rồi bấm lại nhé!',
     shareGuideTitle: 'Chia sẻ thẳng từ app TikTok & Threads',
     shareGuideAndroid:
-      'Android: Cài app từ Chrome → trong TikTok hoặc Threads bấm Chia sẻ → Khác → chọn MyvT là AI tự đọc ảnh/video luôn!',
+      'Android: Cài app từ Chrome → trong TikTok hoặc Threads bấm Chia sẻ → Khác → chọn ToanvMy là AI tự đọc ảnh/video luôn!',
     shareGuideIos:
       'iPhone: Mở app Phím tắt (Shortcuts) → tạo phím tắt bật "Hiện trong bảng chia sẻ" → chọn "Mở URL": https://myvt-anhtonton.pages.dev/?sharedUrl=[Đầu vào phím tắt].',
     backupSectionTitle: 'Sao lưu & Khôi phục dữ liệu',
@@ -360,7 +360,7 @@ export const STRINGS = {
     importJsonBtn: 'Nhập file JSON',
     importSuccessPrefix: 'Đã khôi phục thành công',
     importSuccessSuffix: 'địa điểm!',
-    importError: 'File JSON không đúng định dạng sao lưu của MyvT.',
+    importError: 'File JSON không đúng định dạng sao lưu của ToanvMy.',
   },
   common: {
     close: 'Đóng',
