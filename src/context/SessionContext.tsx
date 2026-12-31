@@ -12,13 +12,13 @@ interface SessionContextValue {
 const SessionContext = createContext<SessionContextValue | undefined>(undefined);
 
 function normalizeAvatar(raw: unknown): AvatarKey {
-  if (raw === 'doraemon' || raw === 'bell' || raw === 'dorayaki') {
+  if (raw === 'toan' || raw === 'my' || raw === 'doraemon' || raw === 'bell' || raw === 'dorayaki') {
     return raw;
   }
   // Tương thích ngược với dữ liệu lưu cũ
-  if (raw === 'nobita') return 'bell';
-  if (raw === 'shizuka') return 'dorayaki';
-  return 'doraemon';
+  if (raw === 'nobita') return 'toan';
+  if (raw === 'shizuka') return 'my';
+  return 'toan';
 }
 
 // Đọc tên hiển thị & biểu tượng từ localStorage (không cần mã phòng)

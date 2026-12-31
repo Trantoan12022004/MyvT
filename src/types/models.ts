@@ -27,7 +27,7 @@ export type SpotStatus = 'wishlist' | 'visited';
 
 export type TabKey = 'home' | 'random' | 'map' | 'diary';
 
-export type AvatarKey = 'doraemon' | 'bell' | 'dorayaki';
+export type AvatarKey = 'toan' | 'my' | 'doraemon' | 'bell' | 'dorayaki';
 
 // Thông tin người dùng hiện tại (lưu trong localStorage — không cần mã phòng)
 export interface UserSession {

@@ -19,6 +19,8 @@ export const THEME_COLORS = {
 export const DORAEMON_ASSETS = {
   mascot: '/assets/doraemon/doraemon-mascot.png',
   pwaIcon: '/assets/doraemon/pwa-icon-512.png',
+  avatarToan: '/assets/doraemon/avatar-toan.png',
+  avatarMy: '/assets/doraemon/avatar-my.png',
   anywhereDoor: '/assets/doraemon/anywhere-door.png',
   pocket4d: '/assets/doraemon/pocket-4d.png',
   takeCopter: '/assets/doraemon/take-copter.png',
@@ -35,8 +37,10 @@ export const DORAEMON_ASSETS = {
   } satisfies Record<FoodCategory, string>,
 } as const;
 
-// 3 biểu tượng đại diện đã tách nền trong suốt (không trùng với 4 icon thanh tab dưới cùng)
+// Biểu tượng đại diện chính (Toàn & My) kèm tương thích ngược với tài khoản cũ
 export const AVATAR_ASSETS: Record<AvatarKey, string> = {
+  toan: DORAEMON_ASSETS.avatarToan,
+  my: DORAEMON_ASSETS.avatarMy,
   doraemon: DORAEMON_ASSETS.mascot,
   bell: DORAEMON_ASSETS.goldenBell,
   dorayaki: DORAEMON_ASSETS.dorayaki,

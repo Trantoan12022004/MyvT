@@ -1,23 +1,31 @@
 import React, { useState } from 'react';
 import { Sparkles, User } from 'lucide-react';
 import { BaseButton, BaseCard, BaseScreenLayout } from '@/base';
-import { AvatarKey } from '@/types/models';
-import { AVATAR_ASSETS, DORAEMON_ASSETS } from '@/values/theme';
-import { STRINGS } from '@/values/strings';
 import { useSession } from '@/context/SessionContext';
+import { AvatarKey } from '@/types/models';
+import { STRINGS } from '@/values/strings';
+import { AVATAR_ASSETS, DORAEMON_ASSETS } from '@/values/theme';
 
-const AVATAR_OPTIONS: { key: AvatarKey; label: string }[] = [
-  { key: 'doraemon', label: STRINGS.gate.avatars.doraemon },
-  { key: 'bell', label: STRINGS.gate.avatars.bell },
-  { key: 'dorayaki', label: STRINGS.gate.avatars.dorayaki },
+const AVATAR_OPTIONS: Array<{ key: 'toan' | 'my'; label: string; accent: 'blue' | 'pink' }> = [
+  { key: 'toan', label: STRINGS.gate.avatars.toan, accent: 'blue' },
+  { key: 'my', label: STRINGS.gate.avatars.my, accent: 'pink' },
 ];
 
-// Màn hình nhập tên hiển thị lần đầu (đã bỏ bước nhập mã phòng cho 2 người dùng tiện nhất)
+// Màn hình nhập tên hiển thị & chọn biểu tượng đại diện Toàn / My
 export const RoomGateScreen: React.FC = () => {
   const { saveSession } = useSession();
   const [displayName, setDisplayName] = useState('');
-  const [avatar, setAvatar] = useState<AvatarKey>('doraemon');
+  const [avatar, setAvatar] = useState<AvatarKey>('toan');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const handleSelectAvatar = (key: 'toan' | 'my', defaultLabel: string) => {
+    setAvatar(key);
+    // Tự gợi ý tên nếu ô nhập đang trống hoặc đang giữ tên mặc định của người kia
+    const trimmed = displayName.trim();
+    if (!trimmed || trimmed === STRINGS.gate.avatars.toan || trimmed === STRINGS.gate.avatars.my) {
+      setDisplayName(defaultLabel);
+    }
+  };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -55,53 +63,64 @@ export const RoomGateScreen: React.FC = () => {
 
       <BaseCard padding="lg">
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Chọn 1 trong 2 huy hiệu đại diện riêng của Toàn & My */}
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wide text-doraemon-ink mb-2">
+              {STRINGS.gate.avatarLabel}
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              {AVATAR_OPTIONS.map((item) => {
+                const isSelected = avatar === item.key;
+                const activeClass =
+                  item.accent === 'pink'
+                    ? 'bg-doraemon-pink-soft border-doraemon-pink shadow-sm'
+                    : 'bg-doraemon-blue-soft border-doraemon-blue shadow-sm';
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleSelectAvatar(item.key, item.label)}
+                    className={`flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition-all active:scale-95 ${
+                      isSelected ? activeClass : 'bg-doraemon-cream border-doraemon-border'
+                    }`}
+                  >
+                    <img
+                      src={AVATAR_ASSETS[item.key]}
+                      alt={item.label}
+                      className="w-20 h-20 object-contain drop-shadow-sm"
+                    />
+                    <span
+                      className={`text-sm font-black ${
+                        isSelected
+                          ? item.accent === 'pink'
+                            ? 'text-doraemon-pink'
+                            : 'text-doraemon-blue-dark'
+                          : 'text-doraemon-ink'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Ô tự gõ tên hiển thị */}
           <div>
             <label className="block text-xs font-extrabold uppercase tracking-wide text-doraemon-ink mb-1.5">
               {STRINGS.gate.displayNameLabel}
             </label>
             <div className="relative">
-              <User className="w-4 h-4 text-doraemon-pink absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <User className="w-4 h-4 text-doraemon-blue absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder={STRINGS.gate.displayNamePlaceholder}
                 maxLength={24}
-                autoFocus
                 className="w-full h-11 pl-10 pr-4 rounded-2xl bg-doraemon-cream border-2 border-doraemon-border focus:border-doraemon-blue focus:outline-none text-sm font-bold text-doraemon-ink"
               />
-            </div>
-          </div>
-
-          {/* Chọn biểu tượng đại diện đã tách nền */}
-          <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wide text-doraemon-ink mb-2">
-              {STRINGS.gate.avatarLabel}
-            </label>
-            <div className="grid grid-cols-3 gap-2.5">
-              {AVATAR_OPTIONS.map((item) => {
-                const isSelected = avatar === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setAvatar(item.key)}
-                    className={`flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border-2 transition-all active:scale-95 ${
-                      isSelected
-                        ? 'bg-doraemon-blue-soft border-doraemon-blue shadow-sm'
-                        : 'bg-doraemon-cream border-doraemon-border'
-                    }`}
-                  >
-                    <img
-                      src={AVATAR_ASSETS[item.key]}
-                      alt={item.label}
-                      className="w-12 h-12 object-contain"
-                    />
-                    <span className="text-xs font-extrabold text-doraemon-ink">{item.label}</span>
-                  </button>
-                );
-              })}
             </div>
           </div>
 
@@ -113,7 +132,7 @@ export const RoomGateScreen: React.FC = () => {
 
           <BaseButton
             type="submit"
-            variant="primary"
+            variant={avatar === 'my' ? 'pink' : 'primary'}
             size="lg"
             fullWidth
             leftIcon={<Sparkles className="w-4 h-4" />}

@@ -42,6 +42,8 @@ export const STRINGS = {
     submitButton: 'Vào Túi thần kỳ ngay',
     errorNameEmpty: 'Đừng quên nhập tên hiển thị của bạn nha!',
     avatars: {
+      toan: 'Toàn',
+      my: 'My',
       doraemon: 'Doraemon',
       bell: 'Chuông vàng',
       dorayaki: 'Bánh rán',
