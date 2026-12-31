@@ -2,7 +2,7 @@
 
 Ứng dụng lưu quán ăn & món ngon dành riêng cho **2 người dùng**, tối ưu cho thói quen **lưu quán siêu nhanh từ link TikTok** và **Random món ăn theo bán kính**, mang phong cách hoạt hình **Doraemon 2D**.
 
-Chạy mượt trên cả **Android (file `.apk`)** và **iOS (PWA full-screen)** với chi phí **0 đồng trọn đời** (không cần thẻ tín dụng, không bị ngủ đông).
+Chạy mượt dạng **Web App / PWA full-screen** trên cả **Android (Chrome → Cài đặt ứng dụng)** và **iOS (Safari → Thêm vào màn hình chính)** với chi phí **0 đồng trọn đời** (không cần thẻ tín dụng, không bị ngủ đông).
 
 ---
 

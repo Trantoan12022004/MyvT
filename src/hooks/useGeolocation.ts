@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { Geolocation } from '@capacitor/geolocation';
 import { apiClient } from '@/services/apiClient';
 import { GeoPoint } from '@/utils/radiusRandomizer';
 
@@ -8,24 +6,13 @@ export type GpsStatus = 'locating' | 'ready' | 'denied' | 'error';
 
 const LAST_GPS_STORAGE_KEY = 'myvt_last_real_gps_v1';
 
-// Tạo đường dẫn mở chỉ đường trực tiếp trong Google Maps (từ vị trí thật hiện tại -> quán)
-export function buildDirectionsUrl(
-  lat: number | null,
-  lng: number | null,
-  fallbackQuery: string,
-  origin?: GeoPoint | null
-): string {
-  const destination =
-    lat !== null && lng !== null ? `${lat},${lng}` : fallbackQuery;
-
+// Chỉ gửi Tên quán + Địa chỉ quán sang Google Maps để tìm đường (KHÔNG gửi kèm định vị hiện tại)
+export function buildDirectionsUrl(spotName: string, address: string): string {
+  const destination = [spotName.trim(), address.trim()].filter(Boolean).join(', ');
   const params = new URLSearchParams({
     api: '1',
-    destination,
-    travelmode: 'driving',
+    destination: destination || 'Vietnam',
   });
-  if (origin) {
-    params.set('origin', `${origin.lat},${origin.lng}`);
-  }
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
@@ -55,34 +42,8 @@ function writeCachedRealGps(coords: GeoPoint, label: string) {
   }
 }
 
-// Lấy vị trí GPS thật theo 2 tầng (GPS chính xác cao -> Định vị Wi-Fi/mạng) cho cả Android APK & Web/iOS
+// Lấy vị trí GPS thật theo 2 tầng (GPS chính xác cao -> Định vị Wi-Fi/mạng) cho trình duyệt/PWA
 async function fetchDevicePosition(): Promise<GeoPoint> {
-  if (Capacitor.isNativePlatform()) {
-    const perm = await Geolocation.checkPermissions();
-    if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
-      const requested = await Geolocation.requestPermissions();
-      if (requested.location !== 'granted' && requested.coarseLocation !== 'granted') {
-        throw new Error('PERMISSION_DENIED');
-      }
-    }
-
-    try {
-      const highAcc = await Geolocation.getCurrentPosition({
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 30_000,
-      });
-      return { lat: highAcc.coords.latitude, lng: highAcc.coords.longitude };
-    } catch {
-      const lowAcc = await Geolocation.getCurrentPosition({
-        enableHighAccuracy: false,
-        timeout: 12000,
-        maximumAge: 60_000,
-      });
-      return { lat: lowAcc.coords.latitude, lng: lowAcc.coords.longitude };
-    }
-  }
-
   const getBrowserPos = (enableHighAccuracy: boolean) =>
     new Promise<GeoPoint>((resolve, reject) => {
       if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -111,8 +72,8 @@ async function fetchDevicePosition(): Promise<GeoPoint> {
   }
 }
 
-// Hook quản lý GPS thật của thiết bị (không giả Q.1 khi chưa định vị được)
-export function useGeolocation(roomKey?: string) {
+// Hook quản lý GPS thật của trình duyệt/PWA (dùng tính khoảng cách km & bán kính Random)
+export function useGeolocation() {
   const cached = readCachedRealGps();
   const [coords, setCoords] = useState<GeoPoint | null>(() => cached?.coords ?? null);
   const [locationLabel, setLocationLabel] = useState<string>(() => cached?.label ?? '');
@@ -126,15 +87,13 @@ export function useGeolocation(roomKey?: string) {
       setStatus('ready');
 
       let label = `${nextCoords.lat.toFixed(4)}, ${nextCoords.lng.toFixed(4)}`;
-      if (roomKey) {
-        try {
-          const res = await apiClient.reverseGeocode(roomKey, nextCoords.lat, nextCoords.lng);
-          if (res.label) {
-            label = res.label;
-          }
-        } catch {
-          // Giữ tọa độ gọn nếu reverse geocode tạm lỗi
+      try {
+        const res = await apiClient.reverseGeocode(nextCoords.lat, nextCoords.lng);
+        if (res.label) {
+          label = res.label;
         }
+      } catch {
+        // Giữ tọa độ gọn nếu reverse geocode tạm lỗi
       }
       setLocationLabel(label);
       writeCachedRealGps(nextCoords, label);
@@ -147,7 +106,7 @@ export function useGeolocation(roomKey?: string) {
           (err as GeolocationPositionError).code === 1);
       setStatus(isDenied ? 'denied' : 'error');
     }
-  }, [roomKey]);
+  }, []);
 
   useEffect(() => {
     void locate();

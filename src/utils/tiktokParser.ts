@@ -66,9 +66,9 @@ const HASHTAG_LOCATION_MAP: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /#(?:tayho)\b/i, label: 'Quận Tây Hồ, Hà Nội' },
   { pattern: /#(?:hadong)\b/i, label: 'Quận Hà Đông, Hà Nội' },
   { pattern: /#(?:longbien)\b/i, label: 'Quận Long Biên, Hà Nội' },
-  { pattern: /#(?:danang)\b/i, label: 'Đà Nẵng' },
-  { pattern: /#(?:hanoi|hn)\b/i, label: 'Hà Nội' },
-  { pattern: /#(?:saigon|tphcm|hcm)\b/i, label: 'TP.HCM' },
+  { pattern: /#[a-z0-9_]*danang[a-z0-9_]*/i, label: 'Đà Nẵng' },
+  { pattern: /#[a-z0-9_]*hanoi[a-z0-9_]*|#hn\b/i, label: 'Hà Nội' },
+  { pattern: /#[a-z0-9_]*(?:saigon|tphcm|hcm)[a-z0-9_]*/i, label: 'TP.HCM' },
 ];
 
 function stripAccents(input: string): string {

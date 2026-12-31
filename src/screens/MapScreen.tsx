@@ -19,13 +19,12 @@ interface MapScreenProps {
 
 const RADIUS_OPTIONS: Array<number | null> = [null, 1, 2, 3, 5, 10];
 
-// Tạo URL Google Maps Embed chính chủ (0 đồng, không cần API key, đầy đủ tên đường & quán Việt Nam)
+// Tạo URL Google Maps Embed chính chủ (ưu tiên Tên quán + Địa chỉ quán để hiện đúng quán ăn)
 function buildGoogleMapsEmbedUrl(spot: Spot | null, userCoords: GeoPoint | null): string {
   if (spot) {
+    const textQuery = [spot.name.trim(), spot.address.trim()].filter(Boolean).join(', ');
     const query =
-      spot.lat !== null && spot.lng !== null
-        ? `${spot.lat},${spot.lng}`
-        : `${spot.name} ${spot.address}`.trim();
+      textQuery || (spot.lat !== null && spot.lng !== null ? `${spot.lat},${spot.lng}` : 'Vietnam');
     return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&hl=vi&z=16&output=embed`;
   }
   if (userCoords) {
@@ -78,14 +77,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
   );
 
   const externalMapUrl = selectedSpot
-    ? buildDirectionsUrl(
-        selectedSpot.lat,
-        selectedSpot.lng,
-        `${selectedSpot.name} ${selectedSpot.address}`.trim(),
-        userCoords
-      )
-    : userCoords
-    ? `https://www.google.com/maps/search/?api=1&query=${userCoords.lat},${userCoords.lng}`
+    ? buildDirectionsUrl(selectedSpot.name, selectedSpot.address)
     : 'https://www.google.com/maps';
 
   const handleMyLocation = () => {
@@ -192,12 +184,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({
                 </p>
                 <div className="flex gap-1.5 mt-2">
                   <a
-                    href={buildDirectionsUrl(
-                      selectedSpot.lat,
-                      selectedSpot.lng,
-                      `${selectedSpot.name} ${selectedSpot.address}`.trim(),
-                      userCoords
-                    )}
+                    href={buildDirectionsUrl(selectedSpot.name, selectedSpot.address)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1"

@@ -6,11 +6,10 @@ export type SpotStatus = 'wishlist' | 'visited';
 
 export type TabKey = 'home' | 'random' | 'map' | 'diary';
 
-export type AvatarKey = 'doraemon' | 'nobita' | 'shizuka';
+export type AvatarKey = 'doraemon' | 'bell' | 'dorayaki';
 
-// Thông tin phiên đăng nhập nhẹ (lưu trong localStorage)
+// Thông tin người dùng hiện tại (lưu trong localStorage — không cần mã phòng)
 export interface UserSession {
-  roomKey: string;
   displayName: string;
   avatar: AvatarKey;
 }

@@ -2,13 +2,13 @@
 
 export interface Env {
   DB: D1Database;
-  MYVT_ROOM_KEY: string;
+  GEMINI_API_KEY?: string;
 }
 
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Room-Key',
+  'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '86400',
 };
 

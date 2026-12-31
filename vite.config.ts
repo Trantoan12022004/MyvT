@@ -21,7 +21,7 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: '/assets/doraemon/doraemon-mascot.png',
+            src: '/assets/doraemon/pwa-icon-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable',

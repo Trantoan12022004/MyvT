@@ -38,10 +38,13 @@ describe('tiktokParser — Phân tích caption & POI TikTok tiếng Việt', () 
     expect(parsed.suggestedDishes).toContain('Trà sữa kem cheese');
   });
 
-  it('fallback sang địa danh từ hashtag khi caption không ghi số nhà', () => {
+  it('fallback sang địa danh từ hashtag (kể cả hashtag ghép như #reviewhanoi) khi caption không ghi số nhà', () => {
     const parsed = parseVietnameseFoodInfo('Ghé ăn cơm tấm sườn bì chả siêu đông khách #binhthanh');
     expect(parsed.suggestedAddress).toBe('Quận Bình Thạnh, TP.HCM');
     expect(parsed.suggestedDishes).toContain('Cơm tấm sườn bì chả');
     expect(parsed.suggestedCategory).toBe('rice');
+
+    const parsedHn = parseVietnameseFoodInfo('The Canteen cơm trưa kiểu Thái #reviewhanoi #hanoiangi');
+    expect(parsedHn.suggestedAddress).toBe('Hà Nội');
   });
 });

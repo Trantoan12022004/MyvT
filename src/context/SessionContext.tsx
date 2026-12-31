@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
-import { UserSession } from '@/types/models';
+import { AvatarKey, UserSession } from '@/types/models';
 
 const SESSION_STORAGE_KEY = 'myvt_user_session_v1';
 
@@ -11,19 +11,28 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | undefined>(undefined);
 
-// Đọc phiên đã lưu từ localStorage một cách an toàn
+function normalizeAvatar(raw: unknown): AvatarKey {
+  if (raw === 'doraemon' || raw === 'bell' || raw === 'dorayaki') {
+    return raw;
+  }
+  // Tương thích ngược với dữ liệu lưu cũ
+  if (raw === 'nobita') return 'bell';
+  if (raw === 'shizuka') return 'dorayaki';
+  return 'doraemon';
+}
+
+// Đọc tên hiển thị & biểu tượng từ localStorage (không cần mã phòng)
 function readStoredSession(): UserSession | null {
   try {
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<UserSession>;
-    if (!parsed.roomKey || !parsed.displayName || !parsed.avatar) {
+    const parsed = JSON.parse(raw) as { displayName?: string; avatar?: unknown };
+    if (!parsed.displayName?.trim()) {
       return null;
     }
     return {
-      roomKey: parsed.roomKey,
-      displayName: parsed.displayName,
-      avatar: parsed.avatar,
+      displayName: parsed.displayName.trim(),
+      avatar: normalizeAvatar(parsed.avatar),
     };
   } catch {
     return null;
@@ -58,7 +67,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 };
 
-// Hook truy cập thông tin mã phòng & người dùng hiện tại
+// Hook truy cập thông tin người dùng hiện tại
 export function useSession(): SessionContextValue {
   const ctx = useContext(SessionContext);
   if (!ctx) {

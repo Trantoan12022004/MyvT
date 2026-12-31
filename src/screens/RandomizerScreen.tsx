@@ -359,7 +359,6 @@ export const RandomizerScreen: React.FC<RandomizerScreenProps> = ({
 
       <RandomResultModal
         candidate={pickedResult}
-        userCoords={userCoords}
         onClose={() => setPickedResult(null)}
         onRetry={handleRetry}
         onOpenDetail={onOpenDetail}

@@ -15,9 +15,10 @@ export const THEME_COLORS = {
   tiktokDark: '#161823',
 } as const;
 
-// Đường dẫn cố định tới 13 tài nguyên anime 2D trong public/assets/doraemon/
+// Đường dẫn cố định tới bộ icon đã tách nền trong suốt & ảnh món ăn tối ưu trong public/assets/doraemon/
 export const DORAEMON_ASSETS = {
   mascot: '/assets/doraemon/doraemon-mascot.png',
+  pwaIcon: '/assets/doraemon/pwa-icon-512.png',
   anywhereDoor: '/assets/doraemon/anywhere-door.png',
   pocket4d: '/assets/doraemon/pocket-4d.png',
   takeCopter: '/assets/doraemon/take-copter.png',
@@ -34,9 +35,9 @@ export const DORAEMON_ASSETS = {
   } satisfies Record<FoodCategory, string>,
 } as const;
 
-// Ảnh đại diện cho lựa chọn nhân vật khi nhập mã phòng
+// 3 biểu tượng đại diện đã tách nền trong suốt (không trùng với 4 icon thanh tab dưới cùng)
 export const AVATAR_ASSETS: Record<AvatarKey, string> = {
   doraemon: DORAEMON_ASSETS.mascot,
-  nobita: DORAEMON_ASSETS.nobitaDiary,
-  shizuka: DORAEMON_ASSETS.anywhereDoor,
+  bell: DORAEMON_ASSETS.goldenBell,
+  dorayaki: DORAEMON_ASSETS.dorayaki,
 };

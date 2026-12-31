@@ -94,14 +94,14 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     async (rawInput: string) => {
       const match = rawInput.trim().match(TIKTOK_URL_MATCH);
       const cleanUrl = match ? match[0] : rawInput.trim();
-      if (!cleanUrl || !session?.roomKey) return;
+      if (!cleanUrl) return;
 
       lastAutoExtractedUrlRef.current = cleanUrl;
       setIsExtracting(true);
-      setExtractNotice('');
+      setExtractNotice(STRINGS.addModal.extractingHint);
 
       try {
-        const data = await apiClient.extractTikTok(session.roomKey, cleanUrl, userCoords);
+        const data = await apiClient.extractTikTok(cleanUrl, userCoords);
         setTiktokUrl(data.resolvedUrl || cleanUrl);
         setTiktokAuthor(data.authorName || '');
         setTiktokCaption(data.caption || '');
@@ -129,16 +129,16 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           }
         }
 
-        // Tự động điền các món ăn nhận diện được vào danh sách món của quán
+        // Tự động điền đầy đủ từng món ăn kèm giá tiền & ghi chú do AI phân tích
         if (Array.isArray(data.suggestedDishes) && data.suggestedDishes.length > 0) {
           setDishes((prev) => {
             if (prev.some((d) => d.name.trim().length > 0)) return prev;
             const now = Date.now();
-            return data.suggestedDishes.map((dishName) => ({
+            return data.suggestedDishes.map((dishItem) => ({
               id: createId(),
-              name: dishName,
-              priceText: '',
-              note: '',
+              name: dishItem.name,
+              priceText: dishItem.priceVnd ? String(dishItem.priceVnd) : '',
+              note: dishItem.note ?? '',
               rating: 0,
               tried: false,
               createdAt: now,
@@ -146,9 +146,8 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
           });
         }
 
-        const hasFullHints = Boolean(data.suggestedAddress || data.suggestedDishes.length > 0);
         setExtractNotice(
-          hasFullHints ? STRINGS.addModal.extractSuccess : STRINGS.addModal.extractPartialHint
+          data.aiUsed ? STRINGS.addModal.extractAiSuccess : STRINGS.addModal.extractPartialHint
         );
       } catch {
         setExtractNotice(STRINGS.addModal.extractFallbackHint);
@@ -156,7 +155,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
         setIsExtracting(false);
       }
     },
-    [session?.roomKey, userCoords]
+    [userCoords]
   );
 
   // Nạp lại form mỗi khi mở modal cho quán mới hoặc sửa quán cũ
@@ -246,7 +245,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
 
   const handleGeocode = async () => {
     const query = address.trim();
-    if (!query || !session?.roomKey) return;
+    if (!query) return;
 
     const directCoords = parseGoogleMapsCoords(query);
     if (directCoords) {
@@ -258,7 +257,7 @@ export const AddTikTokModal: React.FC<AddTikTokModalProps> = ({
     setIsGeocoding(true);
     setGeoError('');
     try {
-      const { results } = await apiClient.geocodeAddress(session.roomKey, query, userCoords);
+      const { results } = await apiClient.geocodeAddress(query, userCoords);
       if (results.length === 0) {
         setGeoError(STRINGS.addModal.geocodeEmpty);
       } else if (results.length === 1) {

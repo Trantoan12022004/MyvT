@@ -16,7 +16,7 @@ import { Spot, TabKey } from '@/types/models';
 const MainApp: React.FC = () => {
   const { session } = useSession();
   const { spots } = useSpots();
-  const { coords, locationLabel, status: gpsStatus, locate } = useGeolocation(session?.roomKey);
+  const { coords, locationLabel, status: gpsStatus, locate } = useGeolocation();
 
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);

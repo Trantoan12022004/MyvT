@@ -40,7 +40,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenAddWithUrl,
 }) => {
   const { session } = useSession();
-  const { spots, isSyncing, authError, refreshNow, seedSampleSpots } = useSpots();
+  const { spots, isSyncing, refreshNow, seedSampleSpots } = useSpots();
 
   const [statusTab, setStatusTab] = useState<SpotStatus>('wishlist');
   const [selectedCategory, setSelectedCategory] = useState<FoodCategory | 'all'>('all');
@@ -167,12 +167,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   return (
     <BaseScreenLayout header={headerNode}>
       <div className="space-y-3.5 mt-1">
-        {authError && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-bold text-doraemon-dorayaki">
-            {STRINGS.home.authWarning}
-          </div>
-        )}
-
         {/* Banner tự nhận diện link TikTok từ Clipboard hoặc lối tắt dán link nhanh */}
         <div
           onClick={() => onOpenAddWithUrl(clipboardTikTokUrl || undefined)}
