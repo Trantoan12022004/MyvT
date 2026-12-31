@@ -55,6 +55,6 @@ Toàn bộ 13 hình ảnh anime 2D đã được lưu cố định trong dự á
 - [x] **Thiết kế Figma:** Hoàn tất 6 màn hình + Design System + 13 tài nguyên Anime 2D
 - [x] **Phase 1:** Đẩy kế hoạch chi tiết, hướng dẫn khởi tạo & 13 ảnh Anime 2D lên GitHub
 - [x] **Phase 2:** Khởi tạo Core Frontend (Vite + React + TS + Tailwind + PWA + `values/strings` + `base/`)
-- [ ] **Phase 3:** Triển khai Cloudflare Functions, D1 SQLite Schema & Local-First Sync Engine
+- [x] **Phase 3:** Triển khai Cloudflare Functions, D1 SQLite Schema & Local-First Sync Engine
 - [ ] **Phase 4:** Xây dựng hoàn chỉnh 6 màn hình theo thiết kế Figma
 - [ ] **Phase 5:** Đóng gói Android `.apk` (Capacitor) & deploy Cloudflare Pages
